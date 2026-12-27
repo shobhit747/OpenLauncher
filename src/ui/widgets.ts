@@ -1,0 +1,759 @@
+import type { LauncherError } from '../core/errors.js';
+import {
+  type Canvas,
+  type Chrome,
+  isBackspaceKey,
+  isEnterKey,
+  isEscapeKey,
+  makeCanvas,
+  type KeyEvent,
+  type TerminalSession,
+  type TermEvent,
+} from './terminal.js';
+import {
+  bgT,
+  box,
+  fit,
+  hints as formatHints,
+  t,
+  truncate,
+  visibleLength,
+  type Hint,
+} from './theme.js';
+
+// ---------------------------------------------------------------------------
+// Shared look
+// ---------------------------------------------------------------------------
+
+export type Tone = 'default' | 'danger' | 'accent' | 'success' | 'warning';
+
+export interface MenuItem {
+  value: string;
+  label: string;
+  hint?: string;
+  /** Extra styled text appended after the hint on unselected rows. */
+  badge?: string;
+  disabled?: boolean;
+  separator?: boolean;
+  tone?: Tone;
+}
+
+export interface Notice {
+  kind: 'success' | 'error' | 'info' | 'warn';
+  text: string;
+}
+
+export function noticeLine(notice: Notice): string {
+  if (notice.kind === 'success') return `${t.mint('✓')} ${t.soft(notice.text)}`;
+  if (notice.kind === 'error') return `${t.red('✕')} ${t.soft(notice.text)}`;
+  if (notice.kind === 'warn') return `${t.yellow('!')} ${t.soft(notice.text)}`;
+  return `${t.skySoft('›')} ${t.soft(notice.text)}`;
+}
+
+function toneForLabel(tone: Tone | undefined, disabled: boolean | undefined): (text: string) => string {
+  if (disabled) return t.faint;
+  if (tone === 'danger') return t.redSoft;
+  if (tone === 'accent') return t.sky;
+  if (tone === 'success') return t.mintSoft;
+  if (tone === 'warning') return t.yellow;
+  return t.soft;
+}
+
+function toneForSelected(tone: Tone | undefined): (text: string) => string {
+  if (tone === 'danger') return (text) => t.bold(t.redSoft(text));
+  if (tone === 'accent') return (text) => t.bold(t.sky(text));
+  if (tone === 'success') return (text) => t.bold(t.mint(text));
+  if (tone === 'warning') return (text) => t.bold(t.yellow(text));
+  return (text) => t.bold(t.text(text));
+}
+
+/** One row of a menu. Selected rows get a full-width soft highlight and mint bar. */
+export function renderMenuRow(
+  item: MenuItem,
+  selected: boolean,
+  width: number,
+  labelWidth: number,
+): string {
+  if (item.separator) return t.border('─'.repeat(Math.max(1, width)));
+  const hintText = item.hint ?? '';
+
+  if (selected) {
+    const label = toneForSelected(item.tone)(item.label);
+    const badge = item.badge ? `  ${item.badge}` : '';
+    const hintStyled = item.disabled ? t.faint(hintText) : t.soft(hintText);
+    const content = `${t.mint('▌')} ${fit(label, labelWidth)}  ${hintStyled}${badge}`;
+    return bgT.highlight(fit(content, width));
+  }
+
+  const label = fit(toneForLabel(item.tone, item.disabled)(item.label), labelWidth);
+  const hintStyled = t.muted(hintText);
+  const badge = item.badge ? `  ${item.badge}` : '';
+  return fit(`  ${label}  ${hintStyled}${badge}`, width);
+}
+
+export function wrapPlain(text: string, width: number): string[] {
+  const safeWidth = Math.max(8, width);
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    if (!current) current = word;
+    else if (current.length + 1 + word.length <= safeWidth) current += ` ${word}`;
+    else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [''];
+}
+
+function labelWidthFor(items: MenuItem[], minimum = 10, maximum = 30): number {
+  const lengths = items.filter((item) => !item.separator).map((item) => visibleLength(item.label));
+  return Math.min(maximum, Math.max(minimum, ...lengths));
+}
+
+export interface WindowSlice {
+  start: number;
+  end: number;
+  topHidden: number;
+  bottomHidden: number;
+}
+
+/** Scrolling window that accounts for the rows taken by its overflow indicators. */
+export function computeWindow(
+  total: number,
+  selected: number,
+  maxRows: number,
+  previousStart = 0,
+): WindowSlice {
+  if (total <= 0) return { start: 0, end: 0, topHidden: 0, bottomHidden: 0 };
+  if (total <= maxRows) return { start: 0, end: total, topHidden: 0, bottomHidden: 0 };
+
+  let rows = Math.max(1, maxRows);
+  let start = 0;
+  let end = 0;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    start = Math.max(0, Math.min(previousStart, total - rows));
+    if (selected < start) start = selected;
+    if (selected >= start + rows) start = selected - rows + 1;
+    start = Math.max(0, Math.min(start, total - rows));
+    end = Math.min(total, start + rows);
+    const top = start > 0 ? 1 : 0;
+    const bottom = end < total ? 1 : 0;
+    const capacity = Math.max(1, maxRows - top - bottom);
+    if (capacity === rows) break;
+    rows = capacity;
+  }
+  return { start, end, topHidden: start, bottomHidden: total - end };
+}
+
+// ---------------------------------------------------------------------------
+// Select menu
+// ---------------------------------------------------------------------------
+
+export type SelectOutcome =
+  | { type: 'select'; value: string; index: number }
+  | { type: 'back' }
+  | { type: 'quit' };
+
+export interface SelectOptions {
+  chrome: Chrome;
+  title: string;
+  subtitle?: string;
+  items: MenuItem[];
+  initialValue?: string;
+  initialIndex?: number;
+  hints?: Hint[];
+  notice?: Notice | null;
+  /** Extra information lines rendered between the subtitle and the menu. */
+  detailLines?: string[];
+  emptyText?: string;
+  /** When true, q returns {type:'quit'}; otherwise q behaves like Escape. */
+  qQuits?: boolean;
+  backHintLabel?: string;
+}
+
+function isDown(key: KeyEvent): boolean {
+  return key.name === 'down' || key.name === 'j';
+}
+
+function isUp(key: KeyEvent): boolean {
+  return key.name === 'up' || key.name === 'k';
+}
+
+export async function selectMenu(session: TerminalSession, options: SelectOptions): Promise<SelectOutcome> {
+  const { chrome, items } = options;
+  const navigable = items
+    .map((item, index) => ({ item, index }))
+    .filter((entry) => !entry.item.separator && !entry.item.disabled)
+    .map((entry) => entry.index);
+
+  let selectedIndex = 0;
+  const initialByValue = options.initialValue
+    ? items.findIndex((item) => item.value === options.initialValue && !item.separator && !item.disabled)
+    : -1;
+  if (initialByValue >= 0) selectedIndex = initialByValue;
+  else if (options.initialIndex !== undefined) {
+    const match = navigable.find((index) => index >= options.initialIndex!);
+    selectedIndex = match ?? navigable[0] ?? Math.max(0, options.initialIndex);
+  } else {
+    selectedIndex = navigable[0] ?? 0;
+  }
+
+  let scrollStart = 0;
+  const defaultHints: Hint[] = [
+    { key: '↑↓', label: 'move' },
+    { key: '⏎', label: 'select' },
+    { key: 'esc', label: 'back' },
+  ];
+  if (options.qQuits) defaultHints.push({ key: 'q', label: 'quit' });
+  const footerHints = options.hints ?? defaultHints;
+
+  const draw = (): void => {
+    const canvas: Canvas = makeCanvas(session);
+    const fixed: string[] = [];
+    fixed.push(t.boldText(options.title));
+    if (options.subtitle) fixed.push(t.muted(truncate(options.subtitle, canvas.width)));
+    if (options.detailLines && options.detailLines.length > 0) {
+      for (const line of options.detailLines) fixed.push(fit(line, canvas.width));
+    }
+    if (options.notice) fixed.push(noticeLine(options.notice));
+    fixed.push('');
+
+    const maxList = Math.max(1, canvas.bodyHeight - fixed.length);
+    const labelWidth = labelWidthFor(items);
+    const visible = computeWindow(items.length, selectedIndex, maxList, scrollStart);
+    scrollStart = visible.start;
+
+    const listLines: string[] = [];
+    if (visible.topHidden > 0) listLines.push(t.faint(`  ↑ ${visible.topHidden} more`));
+    for (let index = visible.start; index < visible.end; index += 1) {
+      listLines.push(renderMenuRow(items[index]!, index === selectedIndex, canvas.width, labelWidth));
+    }
+    if (visible.bottomHidden > 0) listLines.push(t.faint(`  ↓ ${visible.bottomHidden} more`));
+
+    if (navigable.length === 0) {
+      const emptyLines = (options.emptyText ?? 'Nothing here yet.').split('\n');
+      for (const line of emptyLines) listLines.push(`  ${t.muted(line)}`);
+    }
+
+    session.writeFrame(canvas.compose(chrome, [...fixed, ...listLines], footerHints));
+  };
+
+  for (;;) {
+    draw();
+    const event: TermEvent = await session.nextEvent();
+    if (event.type === 'resize') continue;
+    const key = event.key;
+
+    if (isEscapeKey(key)) return { type: 'back' };
+    if (key.name === 'q') {
+      if (options.qQuits) return { type: 'quit' };
+      return { type: 'back' };
+    }
+
+    if (isDown(key)) {
+      if (navigable.length === 0) continue;
+      const pos = navigable.indexOf(selectedIndex);
+      selectedIndex = navigable[(pos + 1) % navigable.length]!;
+      continue;
+    }
+    if (isUp(key)) {
+      if (navigable.length === 0) continue;
+      const pos = navigable.indexOf(selectedIndex);
+      selectedIndex = navigable[(pos - 1 + navigable.length) % navigable.length]!;
+      continue;
+    }
+    if (key.name === 'pagedown') {
+      if (navigable.length === 0) continue;
+      const pos = navigable.indexOf(selectedIndex);
+      selectedIndex = navigable[Math.min(navigable.length - 1, pos + 6)]!;
+      continue;
+    }
+    if (key.name === 'pageup') {
+      if (navigable.length === 0) continue;
+      const pos = navigable.indexOf(selectedIndex);
+      selectedIndex = navigable[Math.max(0, pos - 6)]!;
+      continue;
+    }
+    if (key.name === 'home') {
+      selectedIndex = navigable[0] ?? 0;
+      continue;
+    }
+    if (key.name === 'end') {
+      selectedIndex = navigable[navigable.length - 1] ?? 0;
+      continue;
+    }
+    if (isEnterKey(key)) {
+      if (navigable.includes(selectedIndex)) {
+        return { type: 'select', value: items[selectedIndex]!.value, index: selectedIndex };
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Multi-select checklist
+// ---------------------------------------------------------------------------
+
+export interface MultiItem {
+  value: string;
+  label: string;
+  hint?: string;
+  badge?: string;
+  checked: boolean;
+  disabled?: boolean;
+}
+
+export type MultiOutcome = { type: 'submit'; values: string[] } | { type: 'back' };
+
+export interface MultiSelectOptions {
+  chrome: Chrome;
+  title: string;
+  subtitle?: string;
+  items: MultiItem[];
+  hints?: Hint[];
+  notice?: Notice | null;
+}
+
+export async function multiSelect(session: TerminalSession, options: MultiSelectOptions): Promise<MultiOutcome> {
+  const { chrome } = options;
+  const items = options.items.map((item) => ({ ...item }));
+  let selectedIndex = 0;
+  let scrollStart = 0;
+  let notice: Notice | null = options.notice ?? null;
+  const footerHints = options.hints ?? [
+    { key: '↑↓', label: 'move' },
+    { key: 'space', label: 'toggle' },
+    { key: '⏎', label: 'add selected' },
+    { key: 'esc', label: 'cancel' },
+  ];
+
+  const draw = (): void => {
+    const canvas = makeCanvas(session);
+    const fixed: string[] = [t.boldText(options.title)];
+    if (options.subtitle) fixed.push(t.muted(truncate(options.subtitle, canvas.width)));
+    if (notice) fixed.push(noticeLine(notice));
+    fixed.push('');
+
+    const maxList = Math.max(1, canvas.bodyHeight - fixed.length);
+    const labelWidth = Math.min(48, Math.max(16, ...items.map((item) => visibleLength(item.label))));
+    const visible = computeWindow(items.length, selectedIndex, maxList, scrollStart);
+    scrollStart = visible.start;
+    const list: string[] = [];
+    if (visible.topHidden > 0) list.push(t.faint(`  ↑ ${visible.topHidden} more`));
+
+    for (let index = visible.start; index < visible.end; index += 1) {
+      const item = items[index]!;
+      const selected = index === selectedIndex;
+      const marker = selected ? t.mint('▌') : ' ';
+      const check = item.checked ? t.mint('☑') : t.faint('☐');
+      const label = fit(
+        selected ? t.bold(t.text(truncate(item.label, labelWidth))) : item.disabled ? t.faint(item.label) : t.soft(item.label),
+        labelWidth,
+      );
+      const hint = item.hint ? (selected ? t.soft(item.hint) : t.muted(item.hint)) : '';
+      const badge = item.badge ? `  ${item.badge}` : '';
+      const row = `${marker} ${check} ${label}  ${hint}${badge}`;
+      list.push(selected ? bgT.highlight(fit(row, canvas.width)) : fit(row, canvas.width));
+    }
+    if (visible.bottomHidden > 0) list.push(t.faint(`  ↓ ${visible.bottomHidden} more`));
+    if (items.length === 0) list.push(`  ${t.muted('No candidates to show.')}`);
+
+    session.writeFrame(canvas.compose(chrome, [...fixed, ...list], footerHints));
+  };
+
+  for (;;) {
+    draw();
+    const event = await session.nextEvent();
+    if (event.type === 'resize') continue;
+    const key = event.key;
+
+    if (isEscapeKey(key) || key.name === 'q') return { type: 'back' };
+    if (isDown(key)) {
+      selectedIndex = (selectedIndex + 1) % Math.max(1, items.length);
+      notice = null;
+      continue;
+    }
+    if (isUp(key)) {
+      selectedIndex = (selectedIndex - 1 + Math.max(1, items.length)) % Math.max(1, items.length);
+      notice = null;
+      continue;
+    }
+    if (key.text === ' ' || key.name === 'space') {
+      const item = items[selectedIndex];
+      if (item && !item.disabled) {
+        item.checked = !item.checked;
+        notice = null;
+      }
+      continue;
+    }
+    if (isEnterKey(key)) {
+      const values = items.filter((item) => item.checked && !item.disabled).map((item) => item.value);
+      if (values.length === 0) {
+        notice = { kind: 'warn', text: 'Select at least one item with space first.' };
+        continue;
+      }
+      return { type: 'submit', values };
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Text input
+// ---------------------------------------------------------------------------
+
+export type ValidationResult = string | null | undefined;
+
+export interface InputOptions {
+  chrome: Chrome;
+  title: string;
+  subtitle?: string;
+  label?: string;
+  hint?: string;
+  placeholder?: string;
+  initialValue?: string;
+  allowEmpty?: boolean;
+  validate?: (value: string) => ValidationResult;
+  hints?: Hint[];
+}
+
+export type InputOutcome = { type: 'submit'; value: string } | { type: 'back' };
+
+function renderInputField(
+  chars: string[],
+  cursor: number,
+  fieldWidth: number,
+  placeholder: string | undefined,
+): string {
+  const avail = Math.max(4, fieldWidth - 4); // " › " leading, one column breathing room
+  const len = chars.length;
+  let display: string;
+
+  if (len === 0) {
+    const ghost = placeholder ? fit(t.faint(placeholder), Math.max(1, avail - 1)) : ' '.repeat(Math.max(0, avail - 1));
+    display = `${t.faint(ghost)}${t.mint('▌')}`;
+  } else if (len + 1 <= avail) {
+    const before = chars.slice(0, cursor).join('');
+    const after = chars.slice(cursor).join('');
+    display = `${t.text(before)}${t.mint('▌')}${t.text(after)}`;
+  } else {
+    // Keep the cursor visible; reserve columns for ellipses that actually appear.
+    const needLeft = cursor > avail - 2;
+    const reserveLeft = needLeft ? 1 : 0;
+    let start = needLeft ? cursor - (avail - 2) : 0;
+    let end = Math.min(len, start + avail - reserveLeft - 1);
+    const needRight = end < len;
+    if (!needRight) end = Math.min(len, start + avail - reserveLeft);
+    if (start < 0) start = 0;
+    const before = chars.slice(start, cursor).join('');
+    const after = chars.slice(cursor, end).join('');
+    display = `${start > 0 ? t.faint('…') : ''}${t.text(before)}${t.mint('▌')}${t.text(after)}${end < len ? t.faint('…') : ''}`;
+  }
+
+  const content = ` ${t.mint('›')} ${display}`;
+  return bgT.surfaceAlt(fit(content, fieldWidth));
+}
+
+export async function inputPrompt(session: TerminalSession, options: InputOptions): Promise<InputOutcome> {
+  const { chrome } = options;
+  let chars = Array.from(options.initialValue ?? '');
+  let cursor = chars.length;
+  let error: string | null = null;
+  const footerHints: Hint[] = options.hints ?? [
+    { key: '⏎', label: 'save' },
+    { key: 'esc', label: 'cancel' },
+    { key: 'ctrl+u', label: 'clear' },
+  ];
+
+  const draw = (): void => {
+    const canvas = makeCanvas(session);
+    const body: string[] = [t.boldText(options.title)];
+    if (options.subtitle) body.push(t.muted(truncate(options.subtitle, canvas.width)));
+    body.push('');
+
+    if (options.label) body.push(`  ${t.muted(options.label)}`);
+    const fieldWidth = Math.min(canvas.width, 88);
+    body.push(`  ${renderInputField(chars, cursor, fieldWidth - 2, options.placeholder)}`);
+    if (error) {
+      body.push(`  ${t.red('✕')} ${t.redSoft(truncate(error, canvas.width - 4))}`);
+    } else if (options.hint) {
+      body.push(`  ${t.faint(truncate(options.hint, canvas.width - 2))}`);
+    }
+
+    session.writeFrame(canvas.compose(chrome, body, footerHints));
+  };
+
+  for (;;) {
+    draw();
+    const event = await session.nextEvent();
+    if (event.type === 'resize') continue;
+    const key = event.key;
+
+    if (isEscapeKey(key)) return { type: 'back' };
+    if (isEnterKey(key)) {
+      const value = chars.join('');
+      error = null;
+      if (!value.trim() && !options.allowEmpty) {
+        error = 'A value is required.';
+        continue;
+      }
+      if (options.validate) {
+        const result = options.validate(value);
+        if (typeof result === 'string' && result.length > 0) {
+          error = result;
+          continue;
+        }
+      }
+      return { type: 'submit', value };
+    }
+    if (key.ctrl) {
+      if (key.name === 'u') {
+        chars = chars.slice(cursor);
+        cursor = 0;
+        error = null;
+      } else if (key.name === 'k') {
+        chars = chars.slice(0, cursor);
+        error = null;
+      } else if (key.name === 'w') {
+        let index = cursor;
+        while (index > 0 && /\s/.test(chars[index - 1]!)) index -= 1;
+        while (index > 0 && !/\s/.test(chars[index - 1]!)) index -= 1;
+        chars.splice(index, cursor - index);
+        cursor = index;
+        error = null;
+      } else if (key.name === 'a') {
+        cursor = 0;
+      } else if (key.name === 'e') {
+        cursor = chars.length;
+      }
+      continue;
+    }
+    if (key.meta) continue;
+
+    if (isBackspaceKey(key)) {
+      if (cursor > 0) {
+        chars.splice(cursor - 1, 1);
+        cursor -= 1;
+      }
+      error = null;
+      continue;
+    }
+    if (key.name === 'delete') {
+      if (cursor < chars.length) chars.splice(cursor, 1);
+      error = null;
+      continue;
+    }
+    if (key.name === 'left') {
+      cursor = Math.max(0, cursor - 1);
+      continue;
+    }
+    if (key.name === 'right') {
+      cursor = Math.min(chars.length, cursor + 1);
+      continue;
+    }
+    if (key.name === 'home') {
+      cursor = 0;
+      continue;
+    }
+    if (key.name === 'end') {
+      cursor = chars.length;
+      continue;
+    }
+    if (key.name === 'up' || key.name === 'down' || key.name === 'tab') continue;
+
+    // Printable input, including pasted chunks containing several characters.
+    const insert = Array.from(key.text).filter((char) => {
+      const code = char.codePointAt(0) ?? 0;
+      return code >= 32 && code !== 127;
+    });
+    if (insert.length > 0) {
+      chars.splice(cursor, 0, ...insert);
+      cursor += insert.length;
+      error = null;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Confirmation and message screens
+// ---------------------------------------------------------------------------
+
+export type ConfirmOutcome = { type: 'confirm' } | { type: 'back' };
+
+export interface ConfirmOptions {
+  chrome: Chrome;
+  title: string;
+  message?: string;
+  lines?: string[];
+  tone?: 'danger' | 'default';
+  hints?: Hint[];
+}
+
+export async function confirmPrompt(session: TerminalSession, options: ConfirmOptions): Promise<ConfirmOutcome> {
+  const { chrome } = options;
+  const footerHints = options.hints ?? [
+    { key: 'y', label: 'confirm' },
+    { key: 'n / esc', label: 'cancel' },
+  ];
+  const tone = options.tone ?? 'danger';
+
+  const draw = (): void => {
+    const canvas = makeCanvas(session);
+    const icon = tone === 'danger' ? t.red('◆') : t.mint('◆');
+    const body: string[] = [`${icon} ${t.boldText(options.title)}`, ''];
+    const textWidth = Math.min(canvas.width - 4, 78);
+    if (options.message) {
+      for (const line of wrapPlain(options.message, textWidth)) body.push(`  ${t.soft(line)}`);
+    }
+    if (options.lines && options.lines.length > 0) {
+      if (options.message) body.push('');
+      for (const line of options.lines) body.push(`  ${truncate(line, canvas.width - 4)}`);
+    }
+    const boxWidth = Math.min(canvas.width, 86);
+    body.push('');
+    body.push(
+      ...box({
+        width: boxWidth,
+        title: tone === 'danger' ? 'CONFIRM' : 'PLEASE CONFIRM',
+        titleStyle: tone === 'danger' ? t.redSoft : t.mintSoft,
+        lines: [
+          `${t.muted('Press')} ${t.mintSoft('y')} ${t.muted('to continue, or')} ${t.mintSoft('n')} ${t.muted('/')} ${t.mintSoft('esc')} ${t.muted('to cancel.')}`,
+        ],
+      }),
+    );
+    session.writeFrame(canvas.compose(chrome, body, footerHints));
+  };
+
+  for (;;) {
+    draw();
+    const event = await session.nextEvent();
+    if (event.type === 'resize') continue;
+    const key = event.key;
+    if (isEscapeKey(key) || key.name === 'q' || key.name === 'n') return { type: 'back' };
+    if (key.name === 'y') return { type: 'confirm' };
+  }
+}
+
+export interface MessageOptions {
+  chrome: Chrome;
+  tone?: 'info' | 'success' | 'error' | 'warn';
+  title: string;
+  lines?: string[];
+  hints?: Hint[];
+}
+
+export async function messageScreen(session: TerminalSession, options: MessageOptions): Promise<void> {
+  const { chrome } = options;
+  const tone = options.tone ?? 'info';
+  const footerHints = options.hints ?? [{ key: '⏎', label: 'continue' }];
+
+  const draw = (): void => {
+    const canvas = makeCanvas(session);
+    const icon =
+      tone === 'success'
+        ? t.mint('✓')
+        : tone === 'error'
+          ? t.red('✕')
+          : tone === 'warn'
+            ? t.yellow('!')
+            : t.skySoft('◆');
+    const body: string[] = [`${icon} ${t.boldText(options.title)}`, ''];
+    for (const raw of options.lines ?? []) {
+      const hasAnsi = raw.includes('\x1b[');
+      if (hasAnsi) {
+        body.push(`  ${truncate(raw, canvas.width - 2)}`);
+      } else if (raw.trim() === '') {
+        body.push('');
+      } else {
+        for (const wrapped of wrapPlain(raw, canvas.width - 4)) body.push(`  ${t.soft(wrapped)}`);
+      }
+    }
+    session.writeFrame(canvas.compose(chrome, body, footerHints));
+  };
+
+  for (;;) {
+    draw();
+    const event = await session.nextEvent();
+    if (event.type === 'resize') continue;
+    // A stray key should never dismiss a result or error the user has not read yet.
+    if (isEnterKey(event.key) || isEscapeKey(event.key) || event.key.name === 'q' || event.key.name === 'space') return;
+  }
+}
+
+export function errorLines(error: LauncherError | Error, width: number): { title: string; lines: string[] } {
+  const hint = 'hint' in error && typeof (error as { hint?: unknown }).hint === 'string' ? (error as { hint?: string }).hint : undefined;
+  const lines = hint ? wrapPlain(hint, Math.max(20, width - 4)) : [];
+  return { title: error.message, lines };
+}
+
+export async function errorScreen(
+  session: TerminalSession,
+  chrome: Chrome,
+  error: LauncherError | Error,
+  title = 'Something went wrong',
+): Promise<void> {
+  const canvas = makeCanvas(session);
+  const wrappedTitle = wrapPlain(error.message, Math.max(20, canvas.width - 6));
+  const first = wrappedTitle[0] ?? title;
+  const rest = wrappedTitle.slice(1);
+  const hint = 'hint' in error && typeof (error as { hint?: unknown }).hint === 'string' ? (error as { hint?: string }).hint : undefined;
+  const lines: string[] = [];
+  if (wrappedTitle.length > 1) lines.push(...rest.map((line) => t.soft(line)));
+  if (hint) {
+    if (lines.length > 0) lines.push('');
+    for (const wrapped of wrapPlain(hint, Math.max(20, canvas.width - 6))) lines.push(t.faint(wrapped));
+  }
+  await messageScreen(session, {
+    chrome,
+    tone: 'error',
+    title: first || title,
+    lines,
+    hints: [{ key: '⏎', label: 'continue' }],
+  });
+}
+
+export { formatHints, boxWidthFor };
+
+function boxWidthFor(canvas: Canvas, preferred = 86): number {
+  return Math.min(canvas.width, preferred);
+}
+
+// ---------------------------------------------------------------------------
+// Task screens (spinners while awaiting network or disk work)
+// ---------------------------------------------------------------------------
+
+export function taskFrame(session: TerminalSession, chrome: Chrome, title: string, detail: string, tick: number): string {
+  const canvas = makeCanvas(session);
+  const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+  const body = [
+    t.boldText(title),
+    '',
+    `  ${t.mint(frames[tick % frames.length] ?? '⠋')} ${t.soft(detail)}`,
+  ];
+  return canvas.compose(chrome, body, [{ key: '…', label: 'working' }]);
+}
+
+/** Run an async task while painting a lightweight 12 fps spinner screen. */
+export async function runWithSpinner<T>(
+  session: TerminalSession,
+  chrome: Chrome,
+  title: string,
+  detail: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  let tick = 0;
+  const paint = (): void => {
+    session.writeFrame(taskFrame(session, chrome, title, detail, tick));
+    tick += 1;
+  };
+  paint();
+  const timer = setInterval(paint, 85);
+  try {
+    return await task();
+  } finally {
+    clearInterval(timer);
+    session.clearQueue();
+  }
+}

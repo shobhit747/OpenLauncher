@@ -1,0 +1,268 @@
+import fs from 'node:fs';
+import { loadConfig } from '../core/config.js';
+import { gameFileExists, loadLibrary, type Game } from '../core/library.js';
+import type { AppPaths } from '../core/paths.js';
+import { isProtonInstalled, installedProtonTags } from '../core/proton.js';
+import { listPrefixes } from '../core/prefixes.js';
+import { launchInteractive } from './launch-flow.js';
+import { makeChrome, type RootRoute } from './screen-kit.js';
+import {
+  type Canvas,
+  type Chrome,
+  isEnterKey,
+  isEscapeKey,
+  makeCanvas,
+  type TerminalSession,
+  type TermEvent,
+} from './terminal.js';
+import { box, fit, shortPath, t, type Hint } from './theme.js';
+import {
+  computeWindow,
+  messageScreen,
+  renderMenuRow,
+  selectMenu,
+  type MenuItem,
+} from './widgets.js';
+
+function greetingForHour(hour = new Date().getHours()): string {
+  if (hour < 5) return 'Still up?';
+  if (hour < 12) return 'Good morning.';
+  if (hour < 18) return 'Good afternoon.';
+  return 'Good evening.';
+}
+
+function isDown(key: { name: string }): boolean {
+  return key.name === 'down' || key.name === 'j';
+}
+
+function isUp(key: { name: string }): boolean {
+  return key.name === 'up' || key.name === 'k';
+}
+
+export async function homeScreen(
+  session: TerminalSession,
+  paths: AppPaths,
+): Promise<{ type: 'route'; route: RootRoute } | { type: 'quit' }> {
+  const config = loadConfig(paths);
+  const library = loadLibrary(paths);
+  const runtimeTags = installedProtonTags(paths);
+  const prefixes = listPrefixes(paths, library, false);
+  const initialized = prefixes.filter((prefix) => prefix.initialized).length;
+  const defaultRuntime =
+    config.defaultProton && isProtonInstalled(paths, config.defaultProton) ? config.defaultProton : null;
+  const missing = library.games.filter((game) => !gameFileExists(game)).length;
+  const recent = [...library.games]
+    .filter((game) => game.lastPlayedAt)
+    .sort((a, b) => (b.lastPlayedAt ?? '').localeCompare(a.lastPlayedAt ?? ''))[0];
+
+  const menuItems: MenuItem[] = [
+    {
+      value: 'play',
+      label: 'PLAY',
+      hint: library.games.length > 0 ? `Launch a game · ${library.games.length} in library` : 'Launch a game',
+    },
+    {
+      value: 'library',
+      label: 'LIBRARY',
+      hint: library.games.length > 0 ? `${library.games.length} game${library.games.length === 1 ? '' : 's'} · add, scan & manage` : 'Add, scan & manage games',
+    },
+    {
+      value: 'proton',
+      label: 'PROTON',
+      hint:
+        runtimeTags.length > 0
+          ? `${runtimeTags.length} installed${defaultRuntime ? ` · default ${defaultRuntime}` : ' · no default'}`
+          : 'Download GE-Proton runtimes',
+    },
+    {
+      value: 'prefix',
+      label: 'PREFIXES',
+      hint: `${prefixes.length} total · ${initialized} initialized`,
+    },
+    {
+      value: 'settings',
+      label: 'SETTINGS',
+      hint: 'Lookup folder, defaults & system check',
+    },
+    {
+      value: 'quit',
+      label: 'QUIT',
+      hint: 'Leave OpenLauncher',
+    },
+  ];
+
+  let selectedIndex = 0;
+  const labelWidth = 10;
+  const footerHints: Hint[] = [
+    { key: '↑↓', label: 'move' },
+    { key: '⏎', label: 'select' },
+    { key: 'q', label: 'quit' },
+  ];
+  const chrome: Chrome = makeChrome(paths, {
+    crumb: ['Home'],
+    tagline: 'Standalone Windows games on Linux — Proton-GE, no Steam attached.',
+  });
+
+  const draw = (): void => {
+    const canvas: Canvas = makeCanvas(session);
+    const body: string[] = [];
+    const greeting = greetingForHour();
+    const subtitle = 'Pick a game or tune your setup.';
+
+    if (canvas.width >= 90) {
+      const gap = 2;
+      const leftWidth = Math.floor((canvas.width - gap) * 0.56);
+      const rightWidth = canvas.width - gap - leftWidth;
+      const leftLines: string[] = [t.boldText(greeting), t.muted(subtitle), ''];
+      for (let index = 0; index < menuItems.length; index += 1) {
+        leftLines.push(renderMenuRow(menuItems[index]!, index === selectedIndex, leftWidth, labelWidth));
+      }
+
+      const valueLabelWidth = 9;
+      const statusRow = (label: string, value: string): string =>
+        `${t.muted(fit(label, valueLabelWidth))}${value}`;
+      const protonValue = defaultRuntime
+        ? t.mintSoft(defaultRuntime)
+        : config.defaultProton
+          ? t.red(`${config.defaultProton} missing`)
+          : runtimeTags.length > 0
+            ? t.yellow('not selected')
+            : t.yellow('not installed');
+      const rightBox = box({
+        width: rightWidth,
+        title: 'SYSTEM',
+        surface: true,
+        lines: [
+          statusRow('Proton', protonValue),
+          statusRow(
+            'Library',
+            `${t.soft(`${library.games.length} game${library.games.length === 1 ? '' : 's'}`)}${missing > 0 ? t.red(` · ${missing} missing`) : ''}`,
+          ),
+          statusRow(
+            'Prefixes',
+            `${t.soft(String(prefixes.length))} ${t.muted('total')} ${t.faint('·')} ${t.soft(String(initialized))} ${t.muted('initialized')}`,
+          ),
+          statusRow('Folder', t.faint(shortPath(config.gamesDir))),
+          statusRow('Recent', recent ? t.soft(recent.name) : t.faint('—')),
+        ],
+      });
+
+      const rows = Math.max(leftLines.length, rightBox.length);
+      for (let index = 0; index < rows; index += 1) {
+        const left = fit(leftLines[index] ?? '', leftWidth);
+        const right = rightBox[index] ?? ' '.repeat(rightWidth);
+        body.push(`${left}${' '.repeat(gap)}${right}`);
+      }
+    } else {
+      body.push(t.boldText(greeting), t.muted(subtitle), '');
+      for (let index = 0; index < menuItems.length; index += 1) {
+        body.push(renderMenuRow(menuItems[index]!, index === selectedIndex, canvas.width, labelWidth));
+      }
+      body.push('');
+      const dot = defaultRuntime ? t.mint('●') : t.yellow('●');
+      const protonText = defaultRuntime
+        ? t.mintSoft(defaultRuntime)
+        : config.defaultProton
+          ? t.red(`${config.defaultProton} missing`)
+          : t.yellow(runtimeTags.length > 0 ? 'no default runtime' : 'no runtime installed');
+      body.push(
+        `  ${dot} ${protonText}  ${t.faint('·')}  ${t.soft(`${library.games.length} game${library.games.length === 1 ? '' : 's'}`)}  ${t.faint('·')}  ${t.soft(`${prefixes.length} prefix${prefixes.length === 1 ? '' : 'es'}`)}`,
+      );
+      body.push(`  ${t.faint('Folder')}  ${t.faint(shortPath(config.gamesDir))}`);
+    }
+
+    session.writeFrame(canvas.compose(chrome, body, footerHints));
+  };
+
+  for (;;) {
+    draw();
+    const event: TermEvent = await session.nextEvent();
+    if (event.type === 'resize') continue;
+    const key = event.key;
+
+    if (key.name === 'q') return { type: 'quit' };
+    if (isEscapeKey(key)) continue;
+    if (isDown(key)) {
+      selectedIndex = (selectedIndex + 1) % menuItems.length;
+      continue;
+    }
+    if (isUp(key)) {
+      selectedIndex = (selectedIndex - 1 + menuItems.length) % menuItems.length;
+      continue;
+    }
+    if (key.name === 'home') {
+      selectedIndex = 0;
+      continue;
+    }
+    if (key.name === 'end') {
+      selectedIndex = menuItems.length - 1;
+      continue;
+    }
+    if (isEnterKey(key)) {
+      const value = menuItems[selectedIndex]!.value;
+      if (value === 'quit') return { type: 'quit' };
+      return { type: 'route', route: value as RootRoute };
+    }
+  }
+}
+
+function sortedGames(games: Game[]): Game[] {
+  return [...games].sort((a, b) => {
+    const aTime = a.lastPlayedAt ? new Date(a.lastPlayedAt).getTime() : 0;
+    const bTime = b.lastPlayedAt ? new Date(b.lastPlayedAt).getTime() : 0;
+    if (bTime !== aTime) return bTime - aTime;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export async function playPickerScreen(session: TerminalSession, paths: AppPaths): Promise<void> {
+  const chrome = makeChrome(paths, { crumb: ['Home', 'Play'] });
+  const config = loadConfig(paths);
+  const library = loadLibrary(paths);
+  if (library.games.length === 0) {
+    await messageScreen(session, {
+      chrome,
+      tone: 'info',
+      title: 'Your library is empty',
+      lines: [
+        'Register a standalone .exe to get started. From the home screen open Library,',
+        'or run this from a shell:',
+        '',
+        `${t.mint('openlauncher games add <path-to-exe>')}`,
+        '',
+        `${t.muted('You can also drop games into the lookup folder and scan it.')}`,
+      ],
+    });
+    return;
+  }
+
+  const games = sortedGames(library.games);
+  const items: MenuItem[] = games.map((game) => {
+    const runtime = game.proton ?? config.defaultProton;
+    const exists = gameFileExists(game);
+    const hint = `${runtime ?? 'no runtime'}  ·  prefix ${game.prefix}`;
+    return {
+      value: game.id,
+      label: game.name,
+      hint,
+      badge: exists ? undefined : t.red('missing .exe'),
+    };
+  });
+
+  const outcome = await selectMenu(session, {
+    chrome,
+    title: 'Play',
+    subtitle: `${library.games.length} standalone game${library.games.length === 1 ? '' : 's'} · choose one to launch with Proton-GE`,
+    items,
+    initialValue: games[0]!.id,
+    hints: [
+      { key: '↑↓', label: 'move' },
+      { key: '⏎', label: 'launch' },
+      { key: 'esc', label: 'back' },
+    ],
+  });
+
+  if (outcome.type === 'select') {
+    await launchInteractive(session, paths, outcome.value, ['Home', 'Play']);
+  }
+}
