@@ -1,0 +1,266 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { loadConfig } from './config.js';
+import { LauncherError } from './errors.js';
+import { getGame, loadLibrary, saveLibrary, type Game } from './library.js';
+import type { AppPaths } from './paths.js';
+import { ensurePrefixDir, updatePrefixMeta } from './prefix-store.js';
+import { acquirePrefixLock } from './prefixes.js';
+import { resolveInstalledTag } from './proton.js';
+import { formatPlaytime, nowIso } from './util.js';
+
+export interface LaunchOptions {
+  /** Override the runtime for this launch only. */
+  proton?: string;
+  /** Override the prefix for this launch only. */
+  prefix?: string;
+  /** Extra arguments appended after the game's saved arguments. */
+  extraArgs?: string[];
+  verbose?: boolean;
+  protonLog?: boolean;
+  dryRun?: boolean;
+}
+
+export interface LaunchPlan {
+  game: Game;
+  exe: string;
+  exeDir: string;
+  args: string[];
+  protonTag: string;
+  protonPath: string;
+  protonDir: string;
+  prefixName: string;
+  prefixDir: string;
+  prefixFromOverride: boolean;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  launchLogFile: string;
+  protonLogDir: string | null;
+  dryRun: boolean;
+}
+
+export interface LaunchResult {
+  plan: LaunchPlan;
+  exitCode: number;
+  signal: NodeJS.Signals | null;
+  durationMs: number;
+  dryRun: boolean;
+  launchedAt: string;
+}
+
+export function buildLaunchPlan(paths: AppPaths, game: Game, options: LaunchOptions = {}): LaunchPlan {
+  const config = loadConfig(paths);
+
+  if (!fs.existsSync(game.exe) || !fs.statSync(game.exe).isFile()) {
+    throw new LauncherError(`Game executable not found: ${game.exe}`, {
+      hint: `Remove "${game.name}" from the library and register the new .exe path.`,
+    });
+  }
+
+  const runtimeQuery = options.proton ?? game.proton ?? config.defaultProton;
+  if (!runtimeQuery) {
+    throw new LauncherError('No Proton-GE runtime is selected.', {
+      hint: 'Install one with "openlauncher proton install latest", or open Proton in the interactive menu.',
+    });
+  }
+  const protonTag = resolveInstalledTag(paths, runtimeQuery);
+  const protonDir = path.join(paths.protonDir, protonTag);
+  const protonPath = path.join(protonDir, 'proton');
+  if (!fs.existsSync(protonPath)) {
+    throw new LauncherError(`Proton runtime "${protonTag}" is missing its launcher script.`, {
+      hint: 'Remove and reinstall it from the Proton manager.',
+    });
+  }
+
+  const prefixFromOverride = Boolean(options.prefix);
+  const prefix = ensurePrefixDir(paths, options.prefix ?? game.prefix);
+  fs.mkdirSync(paths.fakesteamDir, { recursive: true });
+
+  const args = [...(game.args ?? []), ...(options.extraArgs ?? [])];
+  const exeDir = path.dirname(game.exe);
+  const cwd = exeDir;
+
+  // Start from the caller's environment, then pin every compatibility path so a
+  // parent Steam session can never leak in. This is a standalone launcher.
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.PROTON_LOG;
+  delete env.PROTON_LOG_DIR;
+  env.STEAM_COMPAT_CLIENT_INSTALL_PATH = paths.fakesteamDir;
+  env.STEAM_COMPAT_DATA_PATH = prefix.dir;
+  env.STEAM_COMPAT_INSTALL_PATH = exeDir;
+  env.SteamAppId = '0';
+  env.SteamGameId = '0';
+  env.WINEDEBUG = options.verbose ? '-all,+debugstr,err+all' : '-all';
+
+  let protonLogDir: string | null = null;
+  if (options.protonLog) {
+    fs.mkdirSync(paths.protonLogsDir, { recursive: true });
+    env.PROTON_LOG = '1';
+    env.PROTON_LOG_DIR = paths.protonLogsDir;
+    protonLogDir = paths.protonLogsDir;
+  }
+
+  return {
+    game,
+    exe: game.exe,
+    exeDir,
+    args,
+    protonTag,
+    protonPath,
+    protonDir,
+    prefixName: prefix.name,
+    prefixDir: prefix.dir,
+    prefixFromOverride,
+    cwd,
+    env,
+    launchLogFile: paths.launchLogFile,
+    protonLogDir,
+    dryRun: Boolean(options.dryRun),
+  };
+}
+
+function appendLaunchLog(plan: LaunchPlan, record: Record<string, unknown>): void {
+  try {
+    fs.mkdirSync(path.dirname(plan.launchLogFile), { recursive: true });
+    fs.appendFileSync(plan.launchLogFile, `${JSON.stringify(record)}\n`, 'utf8');
+  } catch {
+    // Telemetry is local and optional; a logging failure must not hide a game exit.
+  }
+}
+
+function recordLaunchStart(paths: AppPaths, plan: LaunchPlan, launchedAt: string): void {
+  try {
+    updatePrefixMeta(plan.prefixDir, plan.prefixName, {
+      lastProton: plan.protonTag,
+      lastLaunchedAt: launchedAt,
+    });
+  } catch {
+    // Prefix metadata is informational; keep launching.
+  }
+  try {
+    const library = loadLibrary(paths);
+    const game = getGame(library, plan.game.id);
+    if (game) {
+      game.lastPlayedAt = launchedAt;
+      game.playCount += 1;
+      saveLibrary(paths, library);
+    }
+  } catch {
+    // Library stats must never prevent a launch.
+  }
+}
+
+function recordLaunchEnd(paths: AppPaths, plan: LaunchPlan, exitCode: number, durationMs: number): void {
+  try {
+    const library = loadLibrary(paths);
+    const game = getGame(library, plan.game.id);
+    if (game) {
+      game.totalPlaySeconds = (game.totalPlaySeconds ?? 0) + durationMs / 1000;
+      game.lastExitCode = exitCode;
+      saveLibrary(paths, library);
+    }
+  } catch {
+    // Ignore stats failures.
+  }
+  appendLaunchLog(plan, {
+    at: nowIso(),
+    gameId: plan.game.id,
+    game: plan.game.name,
+    exe: plan.exe,
+    args: plan.args,
+    proton: plan.protonTag,
+    prefix: plan.prefixName,
+    exitCode,
+    durationMs,
+  });
+}
+
+export async function launchGame(paths: AppPaths, game: Game, options: LaunchOptions = {}): Promise<LaunchResult> {
+  const plan = buildLaunchPlan(paths, game, options);
+  const launchedAt = nowIso();
+
+  if (plan.dryRun) {
+    return { plan, exitCode: 0, signal: null, durationMs: 0, dryRun: true, launchedAt };
+  }
+
+  const releaseLock = acquirePrefixLock(paths, plan.prefixName, game.id);
+  process.once('exit', releaseLock);
+
+  const startedAt = Date.now();
+  let exitCode = 1;
+  let signal: NodeJS.Signals | null = null;
+  let started = false;
+  // Ctrl+C in a terminal is delivered to the whole foreground process group. Keep
+  // the launcher alive so it can wait for Proton to exit, record stats, and clean
+  // up the prefix lock; the child still receives SIGINT with its default action.
+  const whileGameRuns = (): void => {};
+  process.on('SIGINT', whileGameRuns);
+
+  try {
+    const child = spawn(plan.protonPath, ['waitforexitandrun', plan.exe, ...plan.args], {
+      cwd: plan.cwd,
+      env: plan.env,
+      stdio: 'inherit',
+    });
+
+    type Outcome = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
+    const outcome = await new Promise<Outcome>((resolve) => {
+      let settled = false;
+      child.once('spawn', () => {
+        started = true;
+        recordLaunchStart(paths, plan, launchedAt);
+      });
+      child.once('error', (err) => {
+        if (settled) return;
+        settled = true;
+        resolve({ code: null, signal: null, error: err });
+      });
+      child.once('exit', (code, sig) => {
+        if (settled) return;
+        settled = true;
+        resolve({ code, signal: sig });
+      });
+    });
+
+    if (outcome.error) {
+      const err = outcome.error as NodeJS.ErrnoException;
+      throw new LauncherError(`Failed to start Proton: ${err.message}`, {
+        hint:
+          err.code === 'ENOENT'
+            ? 'The selected Proton runtime is incomplete. Reinstall it from the Proton manager.'
+            : 'Check that the runtime is executable and try again.',
+      });
+    }
+
+    signal = outcome.signal;
+    if (signal) {
+      const signalNumber = os.constants.signals[signal as keyof typeof os.constants.signals] ?? 0;
+      exitCode = 128 + signalNumber;
+    } else {
+      exitCode = outcome.code ?? 0;
+    }
+    return {
+      plan,
+      exitCode,
+      signal,
+      durationMs: Date.now() - startedAt,
+      dryRun: false,
+      launchedAt,
+    };
+  } finally {
+    process.off('SIGINT', whileGameRuns);
+    const durationMs = Date.now() - startedAt;
+    if (started) recordLaunchEnd(paths, plan, exitCode, durationMs);
+    process.off('exit', releaseLock);
+    releaseLock();
+  }
+}
+
+export function describeLaunchResult(result: LaunchResult): string {
+  if (result.dryRun) return 'Dry run — nothing was launched.';
+  if (result.signal) return `Stopped by ${result.signal} after ${formatPlaytime(result.durationMs / 1000)}.`;
+  if (result.exitCode === 0) return `Closed cleanly after ${formatPlaytime(result.durationMs / 1000)}.`;
+  return `Exited with code ${result.exitCode} after ${formatPlaytime(result.durationMs / 1000)}.`;
+}
