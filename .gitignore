@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build artifacts and the portable executable (run `npm run build` to create it)
+build/
+/openlauncher
+
+# Runtime state created by OpenLauncher
+/data/
+/runtimes/
+/prefixes/
+
+# Game files in the default lookup folder (keep its README)
+/Games/*
+!/Games/README.md
+
+# Common local junk
+*.log
+*.part
+*.swp
+.DS_Store
+.env
