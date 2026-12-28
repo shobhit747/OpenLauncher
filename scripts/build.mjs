@@ -2,9 +2,10 @@
 /**
  * Build a self-contained `./openlauncher` executable.
  *
- * 1. esbuild bundles the TypeScript entry point into one CommonJS file.
- * 2. Node turns that bundle into a single executable application (SEA) blob.
- * 3. The current Node binary is copied next to the project and the blob is
+ * 1. The small GTK3/Cairo/Pango window host is compiled from native/window.c.
+ * 2. esbuild bundles the TypeScript entry point into one CommonJS file.
+ * 3. Node turns that bundle (plus the window host asset) into a SEA blob.
+ * 4. The current Node binary is copied next to the project and the blob is
  *    injected with postject. The result runs without Node or npm installed.
  */
 import { spawnSync } from 'node:child_process';
@@ -20,7 +21,50 @@ const bundlePath = path.join(buildDir, 'openlauncher.cjs');
 const seaConfigPath = path.join(buildDir, 'sea-config.json');
 const seaBlobPath = path.join(buildDir, 'sea-prep.blob');
 const outputPath = path.join(projectRoot, 'openlauncher');
+const helperSourcePath = path.join(projectRoot, 'native', 'window.c');
+const helperPath = path.join(buildDir, 'openlauncher-window');
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
+
+function pkgConfig(args) {
+  const result = spawnSync('pkg-config', args, { cwd: projectRoot, encoding: 'utf8' });
+  if (result.error || result.status !== 0) {
+    const detail = result.error?.message ?? (result.stderr || result.stdout || '').trim();
+    throw new Error(
+      `GTK 3 development files are required to build the window host (pkg-config gtk+-3.0 cairo pangocairo).${detail ? ` ${detail}` : ''}`,
+    );
+  }
+  return result.stdout.trim().split(/\s+/).filter(Boolean);
+}
+
+function buildWindowHelper() {
+  console.log('Building the GTK window host...');
+  const compiler = process.env.CC || 'cc';
+  const args = [
+    '-O2',
+    '-std=c11',
+    '-Wall',
+    '-Wextra',
+    '-Wno-deprecated-declarations',
+    '-o',
+    helperPath,
+    helperSourcePath,
+    ...pkgConfig(['--cflags', 'gtk+-3.0', 'cairo', 'pangocairo']),
+    ...pkgConfig(['--libs', 'gtk+-3.0', 'cairo', 'pangocairo']),
+    '-lutil',
+  ];
+  const compiled = spawnSync(compiler, args, { cwd: projectRoot, stdio: 'inherit' });
+  if (compiled.error) throw new Error(`Could not run C compiler "${compiler}": ${compiled.error.message}`);
+  if (compiled.status !== 0) {
+    throw new Error(`Window host compilation failed (exit ${compiled.status ?? 'signal'}).`);
+  }
+  const selfTest = spawnSync(helperPath, ['--self-test'], { cwd: projectRoot, encoding: 'utf8' });
+  if (selfTest.error) throw selfTest.error;
+  if (selfTest.status !== 0) {
+    throw new Error(`Window host self-test failed:\n${selfTest.stdout}${selfTest.stderr}`);
+  }
+  console.log(`Built window host (${Math.round(fs.statSync(helperPath).size / 1024)} KiB).`);
+  return helperPath;
+}
 
 async function main() {
   const major = Number.parseInt(process.versions.node.split('.')[0] ?? '0', 10);
@@ -30,6 +74,8 @@ async function main() {
 
   fs.rmSync(buildDir, { recursive: true, force: true });
   fs.mkdirSync(buildDir, { recursive: true });
+
+  const windowHelper = buildWindowHelper();
 
   console.log('Bundling TypeScript with esbuild...');
   await build({
@@ -55,7 +101,7 @@ async function main() {
         disableExperimentalSEAWarning: true,
         useSnapshot: false,
         useCodeCache: false,
-        assets: {},
+        assets: { 'openlauncher-window': windowHelper },
       },
       null,
       2,
@@ -79,7 +125,10 @@ async function main() {
   });
 
   const bundleKiB = Math.round(fs.statSync(bundlePath).size / 1024);
-  console.log(`Built ${path.relative(projectRoot, outputPath)} (bundle ${bundleKiB} KiB, Node ${process.version}).`);
+  const helperKiB = Math.round(fs.statSync(windowHelper).size / 1024);
+  console.log(
+    `Built ${path.relative(projectRoot, outputPath)} (bundle ${bundleKiB} KiB, window host ${helperKiB} KiB, Node ${process.version}).`,
+  );
 }
 
 main().catch((error) => {

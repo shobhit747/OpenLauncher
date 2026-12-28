@@ -20,7 +20,8 @@ one root directory.
     ├── library.json             registered games and their settings
     ├── cache/
     │   ├── proton-releases.json GitHub release list cache (10 minute TTL)
-    │   └── downloads/           staged archives during install
+    │   ├── downloads/           staged archives during install
+    │   └── window-host/<hash>/  extracted copy of the embedded GTK window host
     ├── logs/
     │   ├── launches.jsonl       one JSON line per completed launch
     │   └── proton/              optional Proton debug logs
@@ -58,8 +59,14 @@ The root is resolved in this order:
   - `home-screen.ts`, `library-screen.ts`, `proton-screen.ts`,
     `prefix-screen.ts`, `settings-screen.ts`, `launch-flow.ts`, `interactive.ts`
     — interactive screens and routing.
-- `scripts/build.mjs` — esbuild bundle → Node SEA blob → `postject` injection into
-  a copy of portable Node at `./openlauncher`.
+  - `window-host.ts` — graphical-session detection, helper lookup/extraction,
+    detached helper launch with a `READY` handshake, and fallback results.
+- `native/window.c` — the GTK 3 + Cairo + Pango window host: a small terminal
+  emulator (cell grid, SGR palette, sync frames, mouse modes), renderer, input
+  translator, and PTY child lifecycle.
+- `scripts/build.mjs` — compile the window host → esbuild bundle → Node SEA blob
+  with the helper embedded as an asset → `postject` injection into a copy of
+  portable Node at `./openlauncher`.
 
 ## Launch model
 
@@ -104,6 +111,54 @@ screen and disabled on leave; raw input is filtered before keypress decoding so
 keyboard handling is unchanged, while widgets expose invisible hit regions for
 menu rows, checklist items, and footer hints.
 
+## Native window host
+
+When launched with no command, OpenLauncher chooses its interactive mode:
+
+- `--window` forces the native window and reports an error if opening fails.
+- `--tui` (or `OPENLAUNCHER_TUI=1`) forces the inline terminal interface.
+- `OPENLAUNCHER_WINDOW=1` requests the native window like `--window`.
+- Otherwise, a graphical session (`DISPLAY` or `WAYLAND_DISPLAY`) selects the
+  window even if stdout is not a TTY; no display selects the inline TUI.
+- In automatic mode, a failed window launch falls back to the inline TUI when
+  stdin and stdout are terminals; otherwise the failure is reported.
+
+The host (`src/ui/window-host.ts`) locates the helper (`OPENLAUNCHER_WINDOW_HELPER`,
+then the embedded `openlauncher-window` SEA asset extracted to
+`data/cache/window-host/<digest>/`, then `build/openlauncher-window` in source
+checkouts), spawns it detached with `OPENLAUNCHER_HOME` and the resolved
+`NO_COLOR` setting, and waits up to 15 seconds for `READY` on stdout. The helper
+re-executes OpenLauncher with `--tui`: SEA binaries run `process.execPath --tui`,
+while source runs reuse the current Node loader arguments and entry point. It
+sets `TERM=xterm-256color` and turns off `OPOST` in the PTY child so the TUI's
+`\r\n` sequences arrive unchanged.
+
+Inside the helper, `forkpty` runs the TUI as a child process. PTY output is fed
+to a compact terminal emulator that understands cursor positioning, erase and
+clear, SGR basic/256-colour attributes, UTF-8 (including wide glyphs), mouse
+mode toggles, and synchronized-update frames (`?2026h` / `?2026l`), which defer
+painting until a complete frame is available. The grid is painted with Cairo and
+Pango on a pure-black surface using the same xterm palette indices as the TUI
+(`16` canvas, `218`/`224`/`230` accents). The GTK window uses a custom pure-black
+header bar, opens at roughly 110 × 30 cells, and resizes the PTY (`TIOCSWINSZ`)
+to match the new grid.
+
+Keyboard events are translated to the terminal sequences the TUI already reads
+(Enter, Escape, Backspace, Tab, arrows, Home/End, Page Up/Down, Insert/Delete,
+function keys, Ctrl/Alt combinations, UTF-8 text, Ctrl+V clipboard paste). Mouse
+presses, releases, and wheel events become SGR mouse reports when the child has
+enabled both `1000` and `1006` tracking, with window pixels mapped back to the
+grid origin. The helper prints `READY` once the window is shown and PTY output
+has arrived, then redirects stdout to `/dev/null`. Closing the window sends
+`SIGHUP` to the child process group, escalates to `SIGKILL` if needed, and the
+helper exits with the child's status.
+
+The helper is compiled from `native/window.c` by `npm run build`
+(`cc -O2 -std=c11` with `pkg-config` flags for `gtk+-3.0`, `cairo`, and
+`pangocairo`, plus `-lutil`). Build verifies `openlauncher-window --self-test`,
+which exercises the parser without a display, then embeds the binary in the SEA
+asset table.
+
 ## Proton-GE installation
 
 Runtimes come from the GitHub releases API for
@@ -122,7 +177,10 @@ Set `GITHUB_TOKEN` (or `GH_TOKEN`) to authenticate GitHub API requests.
 
 ## Build
 
-`scripts/build.mjs` bundles `src/index.ts` with esbuild (CommonJS, Node target),
-generates a SEA preparation blob with `node --experimental-sea-config`, copies the
-running Node binary to `./openlauncher`, and injects the blob with `postject`.
-The resulting executable runs on Linux without Node or npm installed.
+`scripts/build.mjs` compiles `native/window.c` into `build/openlauncher-window`
+and runs its `--self-test`, bundles `src/index.ts` with esbuild (CommonJS, Node
+target), generates a SEA preparation blob with `node --experimental-sea-config`
+including the helper as the `openlauncher-window` asset, copies the running Node
+binary to `./openlauncher`, and injects the blob with `postject`. The resulting
+executable runs on Linux without Node or npm installed; the GTK 3/Cairo/Pango
+runtime libraries are still needed when opening the native window.

@@ -79,7 +79,8 @@ function looksLikeLauncherRoot(candidate: string): boolean {
   }
 }
 
-function bundledAsSea(): boolean {
+/** True when this code is running from a Node single executable application. */
+export function isSeaRuntime(): boolean {
   try {
     const getBuiltin = (process as unknown as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule;
     if (typeof getBuiltin !== 'function') return false;
@@ -103,7 +104,7 @@ export function detectRoot(
   const override = env.OPENLAUNCHER_HOME?.trim();
   if (override) return path.resolve(expandHome(override));
 
-  if (bundledAsSea()) {
+  if (isSeaRuntime()) {
     try {
       return path.dirname(fs.realpathSync(process.execPath));
     } catch {

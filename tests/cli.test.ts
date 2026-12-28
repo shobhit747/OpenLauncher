@@ -59,16 +59,25 @@ function seedReleaseCache(root: string, releases: Array<{ tag: string; asset?: s
 describe('OpenLauncher CLI', () => {
   let root: string;
 
-  function run(args: string[], options: { cwd?: string; input?: string } = {}): CliResult {
+  function run(
+    args: string[],
+    options: { cwd?: string; input?: string; env?: Record<string, string | undefined> } = {},
+  ): CliResult {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      OPENLAUNCHER_HOME: root,
+      OPENLAUNCHER_TUI: '1',
+      NO_COLOR: '1',
+      GITHUB_TOKEN: '',
+      GH_TOKEN: '',
+    };
+    for (const [key, value] of Object.entries(options.env ?? {})) {
+      if (value === undefined) delete env[key];
+      else env[key] = value;
+    }
     const result = spawnSync(process.execPath, ['--import', 'tsx', CLI_ENTRY, ...args], {
       cwd: options.cwd ?? PROJECT_ROOT,
-      env: {
-        ...process.env,
-        OPENLAUNCHER_HOME: root,
-        NO_COLOR: '1',
-        GITHUB_TOKEN: '',
-        GH_TOKEN: '',
-      },
+      env,
       encoding: 'utf8',
       input: options.input ?? '',
       timeout: 30000,
@@ -486,4 +495,102 @@ describe('OpenLauncher CLI', () => {
     assert.match(dry.stdout, /--color/);
     assert.equal(fs.existsSync(runtimeDir), true);
   });
+  it('routes interactive launches between native window and inline TUI modes', () => {
+    const marker = path.join(root, 'helper-capture.txt');
+    const helper = path.join(root, 'fake-window-helper.sh');
+    fs.writeFileSync(
+      helper,
+      `#!/bin/sh
+{
+  printf 'ARGS=%s\n' "$*"
+  printf 'HOME=%s\n' "$OPENLAUNCHER_HOME"
+  printf 'NO_COLOR=%s\n' "\${NO_COLOR-__unset__}"
+} > "${marker}"
+printf 'READY\n'
+`,
+      { mode: 0o755 },
+    );
+    fs.chmodSync(helper, 0o755);
+
+    const windowEnv = {
+      OPENLAUNCHER_TUI: undefined,
+      OPENLAUNCHER_WINDOW_HELPER: helper,
+      OPENLAUNCHER_WINDOW: undefined,
+      NO_COLOR: undefined,
+      DISPLAY: undefined,
+      WAYLAND_DISPLAY: undefined,
+    };
+
+    // --window forces the native host even without a display, and passes the
+    // explicit colour preference through to the child TUI.
+    const forced = run(['--window'], { env: windowEnv });
+    assert.equal(forced.status, 0, forced.text);
+    let capture = fs.readFileSync(marker, 'utf8');
+    assert.match(capture, /ARGS=--title OpenLauncher -- .*--tui/m);
+    assert.match(capture, /^HOME=.*openlauncher-cli-/m);
+    assert.match(capture, /^NO_COLOR=__unset__$/m);
+    fs.rmSync(marker);
+
+    const noColor = run(['--window', '--no-color'], { env: windowEnv });
+    assert.equal(noColor.status, 0, noColor.text);
+    assert.match(fs.readFileSync(marker, 'utf8'), /^NO_COLOR=1$/m);
+    fs.rmSync(marker);
+
+    const forceColor = run(['--window', '--color'], { env: { ...windowEnv, NO_COLOR: '1' } });
+    assert.equal(forceColor.status, 0, forceColor.text);
+    assert.match(fs.readFileSync(marker, 'utf8'), /^NO_COLOR=__unset__$/m);
+    fs.rmSync(marker);
+
+    // Auto mode opens the window when DISPLAY is set, even without a TTY.
+    const autoWindow = run([], { env: { ...windowEnv, DISPLAY: ':0' } });
+    assert.equal(autoWindow.status, 0, autoWindow.text);
+    assert.match(fs.readFileSync(marker, 'utf8'), /ARGS=--title OpenLauncher -- .*--tui/m);
+    fs.rmSync(marker);
+
+    // OPENLAUNCHER_TUI=1 and --tui keep the inline TUI; without a TTY that
+    // prints help and never invokes the window helper.
+    const envTui = run([], { env: { ...windowEnv, DISPLAY: ':0', OPENLAUNCHER_TUI: '1' } });
+    assert.equal(envTui.status, 0, envTui.text);
+    assert.match(envTui.stdout, /USAGE/);
+    assert.equal(fs.existsSync(marker), false);
+
+    const forcedTui = run(['--tui'], { env: { ...windowEnv, DISPLAY: ':0' } });
+    assert.equal(forcedTui.status, 0, forcedTui.text);
+    assert.match(forcedTui.stdout, /USAGE/);
+    assert.equal(fs.existsSync(marker), false);
+
+    // OPENLAUNCHER_WINDOW=1 forces the window like --window.
+    const envWindow = run([], { env: { ...windowEnv, OPENLAUNCHER_WINDOW: '1' } });
+    assert.equal(envWindow.status, 0, envWindow.text);
+    assert.match(fs.readFileSync(marker, 'utf8'), /ARGS=--title OpenLauncher -- .*--tui/m);
+    fs.rmSync(marker);
+
+    // Mode flags are only valid for the bare interactive launcher.
+    const combined = run(['--window', '--tui'], { env: windowEnv });
+    assert.equal(combined.status, 1);
+    assert.match(combined.stderr, /cannot be combined/);
+
+    const withCommand = run(['--window', 'version'], { env: windowEnv });
+    assert.equal(withCommand.status, 1);
+    assert.match(withCommand.stderr, /only be used when starting the interactive launcher/);
+
+    const modeHelp = run(['--tui', '--help'], { env: windowEnv });
+    assert.equal(modeHelp.status, 0, modeHelp.text);
+    assert.match(modeHelp.stdout, /--window/);
+    assert.match(modeHelp.stdout, /--tui/);
+
+    // A failing helper is reported when --window is explicit.
+    const failing = path.join(root, 'failing-helper.sh');
+    fs.writeFileSync(failing, '#!/bin/sh\necho "no display available" >&2\nexit 1\n', { mode: 0o755 });
+    fs.chmodSync(failing, 0o755);
+    const failed = run(['--window'], { env: { ...windowEnv, OPENLAUNCHER_WINDOW_HELPER: failing } });
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /Could not open the OpenLauncher window: no display available/);
+
+    // In auto mode without a TTY a failed window open is an error, not silent success.
+    const autoFailed = run([], { env: { ...windowEnv, DISPLAY: ':0', OPENLAUNCHER_WINDOW_HELPER: failing } });
+    assert.equal(autoFailed.status, 1);
+    assert.match(autoFailed.stderr, /Could not open the OpenLauncher window/);
+  });
+
 });

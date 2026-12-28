@@ -9,8 +9,8 @@ directly.
 - **Portable single-folder layout** — games, runtimes, prefixes, settings, logs
   and caches all live under one root directory.
 - **Interactive TUI + scriptable CLI** — a pure-black, minimal terminal interface
-  with blush, rose, and cream `cli-color` accents, plus subcommands that work in
-  scripts and non-TTY shells.
+  with blush, rose, and cream `cli-color` accents that can run in its own native
+  desktop window, plus subcommands that work in scripts and non-TTY shells.
 - **Proton-GE manager** — browse, download, SHA-512 verify, install, pin, and
   remove GE-Proton builds from the official GitHub releases feed.
 - **Prefix management** — one prefix per game by default, or share a prefix
@@ -28,20 +28,26 @@ Grab the built `./openlauncher` file (or build it once, see below) and run:
 ./openlauncher
 ```
 
-The interactive interface opens on the dashboard. Typical first run:
+The interactive interface opens on the dashboard in its own native window when a
+graphical session is available (`DISPLAY` or `WAYLAND_DISPLAY`); the shell returns
+as soon as the window is ready, and the same interface can still run inline in a
+terminal with `./openlauncher --tui`. Typical first run:
 
 1. Open **PROTON → Install latest runtime** (downloads GE-Proton from GitHub).
 2. Put game folders under `Games/` or use **LIBRARY → Add game by path**.
    Use **LIBRARY → Scan games folder** to discover `.exe` files under `Games/`.
 3. Open **PLAY**, choose a game, and press Enter.
-4. Press `q` on the dashboard to quit.
+4. Press `q` on the dashboard, or close the window, to quit.
 
 Run `./openlauncher doctor` to check Linux tooling, GPU render node, folders and
 runtimes.
 
 ## Running from source
 
-Requires Node.js 22+ (developed and tested on Node 24) and Linux with `tar`.
+Requires Node.js 22+ (developed and tested on Node 24), Linux with `tar`, and
+GTK 3 development files to build the native window host (`cc`, `pkg-config`,
+`libgtk-3-dev`, `libcairo2-dev`, `libpango1.0-dev` on Debian/Ubuntu; the
+equivalent `gtk3`/`cairo`/`pango` packages elsewhere).
 
 ```sh
 npm install
@@ -53,19 +59,44 @@ npm run check              # typecheck + tests
 npm run build              # builds ./openlauncher (Node SEA executable)
 ```
 
-`npm run build` bundles the TypeScript sources with esbuild, turns them into a
-Node Single Executable Application blob, copies portable Node to `./openlauncher`,
-and injects the blob with `postject`. The binary is gitignored but left in place
-for immediate use.
+`npm run build` compiles the GTK3/Cairo/Pango window host from `native/window.c`
+and embeds it in the SEA assets, bundles the TypeScript sources with esbuild,
+turns them into a Node Single Executable Application blob, copies portable Node
+to `./openlauncher`, and injects the blob with `postject`. The binary is
+gitignored but left in place for immediate use.
 
 ## Interactive interface
 
-Running `openlauncher` with no arguments opens the TUI on the alternate screen:
+Running `openlauncher` with no arguments opens the interactive interface:
+
+- **Native window (default)** — when `DISPLAY` or `WAYLAND_DISPLAY` is set,
+  OpenLauncher opens its own pure-black desktop window (GTK 3 with a custom
+  header bar) and runs the TUI inside it. The window is independent of the
+  system terminal: it keeps the same keyboard/mouse interface, resizes live,
+  and closes when you quit (`q`) or press the window close button. The shell
+  returns immediately after the window appears.
+- **Inline terminal** — when no graphical session is detected, or with
+  `--tui`, the TUI takes over the current terminal's alternate screen as
+  before.
+
+Mode flags (bare interactive launch only; recognized before `--`):
+
+- `--window` — force the native window even when auto-detection would choose
+  the terminal; reports an error if the window cannot open.
+- `--tui` — force the inline terminal interface.
+- `OPENLAUNCHER_TUI=1` — prefer the inline terminal interface by default.
+- `OPENLAUNCHER_WINDOW=1` — request the native window by default.
+- If automatic window launch fails in an interactive terminal, OpenLauncher
+  falls back to the inline TUI; `--window` turns the failure into an error.
+
+Both modes share the same controls:
 
 - `↑`/`↓` (or `k`/`j`) move; `Enter` selects; `Esc` goes back; `q` quits.
 - Mouse: click a menu row to activate it, click a checklist row to toggle it,
   scroll with the wheel, click footer hints (such as `esc back`, `y confirm` or
   `⏎ save`), and click anywhere on a message or result screen to continue.
+  In the native window, the wheel and mouse clicks are translated from the
+  window grid into the same SGR mouse events as the terminal.
 - Screens: **Play**, **Library** (add by path, scan checklist, manage a game),
   **Proton** (install latest/specific release, set default, remove),
   **Prefixes** (create, bind, reset, delete), and **Settings** (games folder,
@@ -76,8 +107,10 @@ Running `openlauncher` with no arguments opens the TUI on the alternate screen:
   summary appears and Enter returns to the screen you launched from.
 - Confirmation prompts like deleting a prefix or removing a runtime require `y`.
 - The TUI has generous margins on all four screen edges, redraws cleanly on
-  terminal resize, and restores the cursor, mouse reporting and primary screen
-  on exit, Ctrl+C, or errors.
+  terminal or window resize, and restores the cursor, mouse reporting and
+  primary screen on exit, Ctrl+C, or errors.
+- Closing the native window cleanly ends the TUI and any child it started; the
+  helper exits with the TUI's status.
 
 The same screens are available directly from the CLI:
 
@@ -198,6 +231,8 @@ openlauncher version
   folder writability, Proton runtime state, library executables and prefixes.
 - Global colour flags: `--color` forces ANSI colour, `--no-color` disables it.
   Colour is off by default when stdout is not a TTY or when `NO_COLOR` is set.
+  In window mode, colour defaults to on unless `NO_COLOR` is set; an explicit
+  `--color` or `--no-color` overrides the environment for the windowed TUI.
   Global flags are recognized before `--`; flags after `--` belong to the game.
 
 ## Folder layout and configuration
@@ -211,7 +246,7 @@ openlauncher version
 └── data/
     ├── config.json           gamesDir + defaultProton
     ├── library.json          registered games, pins, args, stats
-    ├── cache/                release cache + downloads
+    ├── cache/                release cache, downloads, extracted window host
     ├── logs/                 launches.jsonl + proton logs
     ├── locks/                per-prefix launch locks
     └── fakesteam/            standalone Steam compatibility stub path
@@ -248,18 +283,28 @@ does not patch or redistribute Proton.
 - `tar` for unpacking Proton archives and `du`/`df` for disk usage reporting
 - Working Vulkan/GPU drivers and access to `/dev/dri/renderD*` for GPU-accelerated
   games (depends on the game and Proton)
+- GTK 3 runtime libraries (GTK 3, Cairo, Pango) for the native window; the
+  portable binary can still run inline with `--tui` where only a terminal exists
 - Node.js 22+ and npm only if building from source (not needed to run the portable
-  binary)
+  binary); building also needs a C compiler, `pkg-config`, and GTK 3/Cairo/Pango
+  development headers
 
 ## Development notes
 
 - Runtime dependency: `cli-color`. Development: TypeScript, esbuild, tsx,
   postject, Node types.
-- Tests use Node's built-in test runner via `tsx` (`npm test`, 50 tests across 7
-  files) covering config/library, prefixes and locks, Proton release parsing and
-  install (local HTTP server + tar fixtures), launch runner behavior with fake
-  Proton scripts, palette/layout rules, and end-to-end CLI flows.
+- Tests use Node's built-in test runner via `tsx` (`npm test`) covering
+  config/library, prefixes and locks, Proton release parsing and install (local
+  HTTP server + tar fixtures), launch runner behavior with fake Proton scripts,
+  palette/layout rules, window-host extraction/handshake/fallback behavior, and
+  end-to-end CLI flows.
 - Interactive screens are implemented with a small custom terminal toolkit
   (`src/ui/terminal.ts`, `widgets.ts`, `theme.ts`) — alternate screen, raw key
   parsing, resize-aware full-frame rendering, and `cli-color` styling on a pure
   black canvas with blush (`218`), rose (`224`), and cream (`230`) accents.
+- The native window is a small C helper (`native/window.c`) using GTK 3,
+  Cairo, and Pango. It runs the same TUI in a PTY, parses its output into a cell
+  grid, and forwards keyboard, mouse, wheel, and resize events back as terminal
+  input. It is compiled by `npm run build` and embedded in the single-file
+  binary as a SEA asset, then extracted under `data/cache/window-host/` with
+  executable permissions on first use.

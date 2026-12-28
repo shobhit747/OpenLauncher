@@ -45,6 +45,7 @@ import {
 import { helpFooter, normalizeHelpKey, renderHelp } from './ui/help.js';
 import { candidateItems } from './ui/library-screen.js';
 import { runInteractive } from './ui/interactive.js';
+import { graphicalSessionAvailable, launchInWindow } from './ui/window-host.js';
 import { makeChrome } from './ui/screen-kit.js';
 import {
   ConsoleInstallerReporter,
@@ -94,11 +95,70 @@ function writeJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
+type UiMode = 'auto' | 'window' | 'tui';
+
+interface UiFlags {
+  argv: string[];
+  window: boolean;
+  tui: boolean;
+}
+
+interface UiContext {
+  mode: UiMode;
+  /** True when --window or --tui was explicitly supplied. */
+  explicit: boolean;
+  /** Colour preference passed to the child TUI when opened in a window. */
+  windowColor: boolean;
+}
+
+function envEnabled(value: string | undefined): boolean {
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized.length > 0 && normalized !== '0' && normalized !== 'false' && normalized !== 'no' && normalized !== 'off';
+}
+
+/** Pull the interactive launch flags out of argv, leaving "--" game args untouched. */
+function extractUiFlags(argv: string[]): UiFlags {
+  const rest: string[] = [];
+  let window = false;
+  let tui = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index]!;
+    if (token === '--') {
+      rest.push(...argv.slice(index));
+      break;
+    }
+    if (token === '--window') {
+      window = true;
+      continue;
+    }
+    if (token === '--tui') {
+      tui = true;
+      continue;
+    }
+    rest.push(token);
+  }
+  if (window && tui) {
+    throw new LauncherError('Options --window and --tui cannot be combined.', {
+      hint: 'Choose one interactive mode, or omit both to use the default.',
+    });
+  }
+  return { argv: rest, window, tui };
+}
+
+function resolveUiMode(flags: UiFlags, env: NodeJS.ProcessEnv): { mode: UiMode; explicit: boolean } {
+  if (flags.tui) return { mode: 'tui', explicit: true };
+  if (flags.window) return { mode: 'window', explicit: true };
+  if (envEnabled(env.OPENLAUNCHER_TUI)) return { mode: 'tui', explicit: false };
+  if (envEnabled(env.OPENLAUNCHER_WINDOW)) return { mode: 'window', explicit: false };
+  return { mode: 'auto', explicit: false };
+}
+
 /**
  * Pull global colour flags out of argv (stopping at "--" so game arguments are
  * untouched) and configure cli-color before anything is rendered.
  */
-function prepareColor(argv: string[]): string[] {
+function prepareColor(argv: string[]): { argv: string[]; explicit: boolean | null } {
   const rest: string[] = [];
   let explicit: boolean | null = null;
   for (let index = 0; index < argv.length; index += 1) {
@@ -119,7 +179,7 @@ function prepareColor(argv: string[]): string[] {
   }
   const defaultEnabled = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
   configureColor(explicit ?? defaultEnabled);
-  return rest;
+  return { argv: rest, explicit };
 }
 
 function showHelp(topic: string): number {
@@ -871,13 +931,42 @@ function cmdHelp(tokens: string[]): number {
   return showHelp(topic);
 }
 
-async function dispatch(argv: string[]): Promise<number> {
-  if (argv.length === 0) {
-    if (isInteractive()) {
-      const paths = getPaths(detectRoot());
-      return runInteractive(paths, { startRoute: 'home' });
+async function runLauncherEntry(paths: AppPaths, ui: UiContext): Promise<number> {
+  const tryWindow = ui.mode === 'window' || (ui.mode === 'auto' && graphicalSessionAvailable());
+  if (tryWindow) {
+    const result = await launchInWindow(paths, { color: ui.windowColor });
+    if (result.started) return 0;
+
+    if (ui.mode === 'window') {
+      throw new LauncherError(`Could not open the OpenLauncher window: ${result.reason}`, {
+        hint:
+          result.detail ??
+          (isInteractive()
+            ? 'Run "openlauncher --tui" to use the terminal interface instead.'
+            : 'Run "openlauncher --tui" from a terminal, or check that GTK 3 is installed.'),
+      });
     }
-    return showHelp('');
+
+    if (process.env.OPENLAUNCHER_DEBUG) {
+      process.stderr.write(
+        `[openlauncher] window host unavailable (${result.reason}); falling back to the terminal interface.\n`,
+      );
+    }
+    if (!isInteractive()) {
+      throw new LauncherError(`Could not open the OpenLauncher window: ${result.reason}`, {
+        hint: result.detail ?? 'Run "openlauncher --tui" from a terminal to use the inline interface.',
+      });
+    }
+  }
+
+  if (isInteractive()) return runInteractive(paths, { startRoute: 'home' });
+  return showHelp('');
+}
+
+async function dispatch(argv: string[], ui: UiContext): Promise<number> {
+  if (argv.length === 0) {
+    const paths = getPaths(detectRoot());
+    return runLauncherEntry(paths, ui);
   }
 
   const first = argv[0]!;
@@ -886,6 +975,11 @@ async function dispatch(argv: string[]): Promise<number> {
   }
   if (first === '--version' || first === '-V') {
     return cmdVersion(argv.slice(1));
+  }
+  if (ui.explicit) {
+    throw new LauncherError('Options --window and --tui can only be used when starting the interactive launcher.', {
+      hint: 'Run "openlauncher" with no command, or "openlauncher --help".',
+    });
   }
   if (first.startsWith('-')) {
     throw new LauncherError(`Unknown option ${first}.`, { hint: 'Run "openlauncher --help" to see available commands.' });
@@ -914,9 +1008,17 @@ async function dispatch(argv: string[]): Promise<number> {
 }
 
 export async function main(rawArgv: string[] = process.argv.slice(2)): Promise<number> {
-  const argv = prepareColor(rawArgv);
+  const initialNoColor = process.env.NO_COLOR !== undefined;
   try {
-    return await dispatch(argv);
+    const flags = extractUiFlags(rawArgv);
+    const resolved = resolveUiMode(flags, process.env);
+    const prepared = prepareColor(flags.argv);
+    const ui: UiContext = {
+      mode: resolved.mode,
+      explicit: resolved.explicit,
+      windowColor: prepared.explicit ?? !initialNoColor,
+    };
+    return await dispatch(prepared.argv, ui);
   } catch (error) {
     const err = toLauncherError(error);
     printError(err);
