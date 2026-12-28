@@ -1470,7 +1470,7 @@ static void create_window(App *app, const char *title) {
 
   GtkWidget *brand = gtk_label_new(NULL);
   gtk_label_set_markup(GTK_LABEL(brand),
-                       "<span foreground=\"#ff3ea5\">\xe2\x97\x86</span>  OpenLauncher");
+                       "<span foreground=\"#00d7d7\">\xe2\x97\x86</span>  OpenLauncher");
   gtk_style_context_add_class(gtk_widget_get_style_context(brand), "openlauncher-brand");
   gtk_widget_set_margin_start(brand, 6);
   gtk_header_bar_pack_start(GTK_HEADER_BAR(app->header), brand);

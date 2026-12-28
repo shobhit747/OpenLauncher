@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ART_HEIGHT, ART_WIDTH, centeredWordmark, wordmarkArt, wordmarkLineWidth } from '../src/ui/art.js';
+import { centeredEmblem, EMBLEM_HEIGHT, EMBLEM_WIDTH, emblemArt, emblemLineWidth } from '../src/ui/art.js';
 import { Canvas, type Chrome, type MouseEvent } from '../src/ui/terminal.js';
 import {
   bgT,
@@ -32,47 +32,57 @@ function withColor(enabled: boolean, fn: () => void): void {
 }
 
 describe('theme and screen layout', () => {
-  it('uses a pure black canvas with a vibrant neon cli-color palette', () => {
+  it('uses a pure black canvas with a cool analogous cli-color palette', () => {
     assert.equal(PALETTE.canvas, 16);
-    assert.equal(PALETTE.mint, 198);
-    assert.equal(PALETTE.mintSoft, 51);
+    assert.equal(PALETTE.mint, 44);
+    assert.equal(PALETTE.mintSoft, 80);
+    assert.equal(PALETTE.sky, 39);
     assert.equal(PALETTE.text, 231);
     assert.equal(PALETTE.highlight, 24);
+    // Normal accents stay within a small analogous cool family.
+    const accents = new Set([PALETTE.mint, PALETTE.mintSoft, PALETTE.sky, PALETTE.lilac, PALETTE.peach, PALETTE.rose, PALETTE.green, PALETTE.yellow]);
+    assert.deepEqual([...accents].sort((a, b) => a - b), [39, 44, 75, 80]);
 
     withColor(true, () => {
-      const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.text('c')}${bgT.highlight('d')}`;
+      const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.sky('c')}${t.text('d')}${bgT.highlight('e')}`;
       assert.match(sampled, /\u001b\[48;5;16m/);
-      assert.match(sampled, /\u001b\[38;5;198m/);
-      assert.match(sampled, /\u001b\[38;5;51m/);
+      assert.match(sampled, /\u001b\[38;5;44m/);
+      assert.match(sampled, /\u001b\[38;5;80m/);
+      assert.match(sampled, /\u001b\[38;5;39m/);
       assert.match(sampled, /\u001b\[38;5;231m/);
       assert.match(sampled, /\u001b\[48;5;24m/);
     });
   });
 
-  it('renders a multi-colour ASCII wordmark only when it fits', () => {
+  it('renders a small slash-only ASCII emblem when it fits', () => {
     withColor(true, () => {
-      const art = wordmarkArt(ART_WIDTH);
-      assert.equal(art.length, ART_HEIGHT);
+      const art = emblemArt(EMBLEM_WIDTH);
+      assert.equal(EMBLEM_HEIGHT, 4);
+      assert.equal(EMBLEM_WIDTH, 6);
+      assert.equal(art.length, EMBLEM_HEIGHT);
       for (const line of art) {
-        assert.equal(wordmarkLineWidth(line), ART_WIDTH);
+        assert.equal(emblemLineWidth(line), EMBLEM_WIDTH);
         assert.match(line, /\u001b\[38;5;/);
       }
       const rendered = art.join('\n');
-      for (const shade of [51, 45, 141, 205, 198, 214, 220, 82]) {
+      for (const shade of [44, 80, 39]) {
         assert.match(rendered, new RegExp(`\\u001b\\[38;5;${shade}m`));
       }
-      assert.deepEqual(wordmarkArt(ART_WIDTH - 1), []);
-      const centered = centeredWordmark(ART_WIDTH + 10);
-      assert.equal(centered.length, ART_HEIGHT);
+      assert.deepEqual(emblemArt(EMBLEM_WIDTH - 1), []);
+      const centered = centeredEmblem(EMBLEM_WIDTH + 10);
+      assert.equal(centered.length, EMBLEM_HEIGHT);
       assert.ok(centered.every((line) => line.startsWith(' '.repeat(5))));
-      assert.ok(centered.every((line) => wordmarkLineWidth(line) === ART_WIDTH + 5));
+      assert.ok(centered.every((line) => emblemLineWidth(line) === EMBLEM_WIDTH + 5));
     });
 
     withColor(false, () => {
-      const art = wordmarkArt(ART_WIDTH);
-      assert.ok(art.every((line) => wordmarkLineWidth(line) === ART_WIDTH));
-      assert.ok(art.join('').includes('#'));
-      assert.doesNotMatch(art.join(''), /\u001b\[/);
+      const art = emblemArt(EMBLEM_WIDTH);
+      assert.ok(art.every((line) => emblemLineWidth(line) === EMBLEM_WIDTH));
+      const plain = art.join('\n');
+      assert.match(plain, /\//);
+      assert.match(plain, /\\/);
+      assert.doesNotMatch(plain, /#/);
+      assert.doesNotMatch(plain, /\u001b\[/);
     });
   });
 

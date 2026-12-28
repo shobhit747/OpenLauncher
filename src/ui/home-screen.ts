@@ -16,7 +16,7 @@ import {
   type TerminalSession,
   type TermEvent,
 } from './terminal.js';
-import { centeredWordmark } from './art.js';
+import { centeredEmblem } from './art.js';
 import { box, fit, shortPath, t, type Hint } from './theme.js';
 import {
   computeWindow,
@@ -130,7 +130,7 @@ export async function homeScreen(
     const subtitle = 'Pick a game or tune your setup.';
 
     const wide = canvas.width >= 90;
-    const art = centeredWordmark(canvas.width);
+    const art = centeredEmblem(canvas.width);
     const baseBodyRows = wide ? 3 + menuItems.length : 3 + menuItems.length + 3;
     if (art.length > 0 && canvas.bodyHeight >= art.length + 1 + baseBodyRows) {
       body.push(...art);

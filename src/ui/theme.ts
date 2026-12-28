@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 /**
- * OpenLauncher's palette: a pure black canvas lifted by a neon arcade palette —
- * hot magenta, electric cyan, violet, amber, lime, and gold — taken from
+ * OpenLauncher's palette: a pure black canvas with a restrained, cool analogous
+ * palette — cyan-teal, light aqua, azure, and deep ocean blue — taken from
  * cli-color's xterm-256 shades. All colour output goes through cli-color's
  * xterm()/bgXterm() formatters.
  */
@@ -19,18 +19,18 @@ export const PALETTE = {
   soft: 255, // bright cool white
   muted: 250,
   faint: 245,
-  mint: 198, // hot magenta primary accent
-  mintSoft: 51, // electric cyan secondary accent
-  mintDeep: 162,
-  sky: 45, // neon azure
-  skySoft: 123,
+  mint: 44, // cyan-teal primary accent
+  mintSoft: 80, // light aqua secondary accent
+  mintDeep: 30, // deep teal
+  sky: 39, // azure
+  skySoft: 75, // soft ice blue
   skyDeep: 32,
-  lilac: 141, // electric violet
-  peach: 214, // bright amber
-  rose: 205, // hot pink
-  green: 82, // neon lime
-  yellow: 220, // vivid gold
-  red: 203,
+  lilac: 75, // soft ice blue
+  peach: 80, // light aqua
+  rose: 39, // azure
+  green: 44, // cyan-teal success
+  yellow: 80, // light aqua warning
+  red: 203, // muted coral for errors only
   redSoft: 210,
 } as const;
 

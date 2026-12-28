@@ -1,5 +1,5 @@
 import { APP_VERSION } from '../core/paths.js';
-import { centeredWordmark } from './art.js';
+import { centeredEmblem } from './art.js';
 import { brand, brandRight, contentColumns, fit, t, visibleLength } from './theme.js';
 
 interface HelpSection {
@@ -593,7 +593,7 @@ export function renderHelp(topic = ''): string | null {
   const isRoot = key === '';
 
   if (isRoot) {
-    const art = centeredWordmark(width);
+    const art = centeredEmblem(width);
     if (art.length > 0) {
       lines.push(...art);
       lines.push('');
