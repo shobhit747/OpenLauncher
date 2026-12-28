@@ -1382,18 +1382,30 @@ static void install_css(void) {
   static const char *css =
       "window, window.background { background-color: #000000; }\n"
       "headerbar.openlauncher-headerbar { background-image: none; background-color: #000000;"
-      " border-bottom: 1px solid #1b1b1b; box-shadow: none; min-height: 40px;"
+      " border-bottom: 1px solid #1b1b1b; box-shadow: none; min-height: 46px;"
       " padding: 0 8px; color: #e6e6e6; }\n"
       "headerbar.openlauncher-headerbar .openlauncher-brand { color: #e6e6e6;"
       " font-weight: 600; font-size: 13px; letter-spacing: 0.2px; }\n"
-      "headerbar.openlauncher-headerbar button.titlebutton { background-image: none;"
-      " background-color: transparent; border: 1px solid transparent; box-shadow: none;"
-      " color: #c8c8c8; min-width: 28px; min-height: 28px; padding: 0;"
-      " border-radius: 6px; font-size: 16px; font-weight: 500; }\n"
-      "headerbar.openlauncher-headerbar button.titlebutton:hover { background-color: #1f1f1f;"
-      " border-color: #2c2c2c; color: #f2f2f2; }\n"
-      "headerbar.openlauncher-headerbar button.titlebutton:active { background-color: #2c2c2c; }\n"
-      "headerbar.openlauncher-headerbar button.titlebutton.close:hover {"
+      /* Use our own title-button class rather than GTK's titlebutton class so */
+      /* desktop themes cannot swap in larger hover icons or animated transforms. */
+      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton {"
+      " background-image: none; background-color: transparent; border: 1px solid transparent;"
+      " box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;"
+      " -gtk-icon-transform: none; transition: none; color: #c8c8c8;"
+      " min-width: 22px; min-height: 22px; padding: 0; border-radius: 5px;"
+      " font-size: 14px; font-weight: 500; }\n"
+      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:hover,"
+      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:active,"
+      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:focus,"
+      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:backdrop,"
+      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:checked {"
+      " background-image: none; box-shadow: none; text-shadow: none;"
+      " -gtk-icon-shadow: none; -gtk-icon-transform: none; transition: none; }\n"
+      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:hover {"
+      " background-color: #1f1f1f; border-color: #2c2c2c; color: #f2f2f2; }\n"
+      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:active {"
+      " background-color: #2c2c2c; }\n"
+      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton.close:hover {"
       " background-color: #3a1f24; border-color: #5a2d35; color: #ffd7df; }\n";
   GtkCssProvider *provider = gtk_css_provider_new();
   gtk_css_provider_load_from_data(provider, css, -1, NULL);
@@ -1431,9 +1443,10 @@ static GtkWidget *make_title_button(App *app, const char *label, const char *nam
   gtk_button_set_relief(GTK_BUTTON(button), GTK_RELIEF_NONE);
   gtk_widget_set_can_focus(button, FALSE);
   gtk_widget_set_focus_on_click(button, FALSE);
+  gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
   gtk_widget_set_tooltip_text(button, name);
   GtkStyleContext *style = gtk_widget_get_style_context(button);
-  gtk_style_context_add_class(style, "titlebutton");
+  gtk_style_context_add_class(style, "openlauncher-titlebutton");
   if (strcmp(name, "Close") == 0) gtk_style_context_add_class(style, "close");
   g_signal_connect(button, "clicked", callback, app);
   return button;
