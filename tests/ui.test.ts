@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { centeredEmblem, EMBLEM_HEIGHT, EMBLEM_WIDTH, emblemArt, emblemLineWidth } from '../src/ui/art.js';
 import { Canvas, type Chrome, type MouseEvent } from '../src/ui/terminal.js';
 import {
   bgT,
@@ -32,56 +31,18 @@ function withColor(enabled: boolean, fn: () => void): void {
 }
 
 describe('theme and screen layout', () => {
-  it('uses a pure black canvas with the 199, 211, and 223 cli-color palette', () => {
+  it('uses a pure black canvas and cli-color shades 218, 224, and 230', () => {
     assert.equal(PALETTE.canvas, 16);
-    assert.equal(PALETTE.mint, 199);
-    assert.equal(PALETTE.mintSoft, 211);
-    assert.equal(PALETTE.sky, 223);
-    assert.equal(PALETTE.text, 223);
-    assert.equal(PALETTE.highlight, 237);
-    // Normal accents stay within the pink/rose/cream palette.
-    const accents = new Set([PALETTE.mint, PALETTE.mintSoft, PALETTE.sky, PALETTE.lilac, PALETTE.peach, PALETTE.rose, PALETTE.green, PALETTE.yellow]);
-    assert.deepEqual([...accents].sort((a, b) => a - b), [199, 211, 223]);
+    assert.equal(PALETTE.mint, 218);
+    assert.equal(PALETTE.mintSoft, 224);
+    assert.equal(PALETTE.text, 230);
 
     withColor(true, () => {
-      const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.sky('c')}${t.text('d')}${bgT.highlight('e')}`;
+      const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.text('c')}`;
       assert.match(sampled, /\u001b\[48;5;16m/);
-      assert.match(sampled, /\u001b\[38;5;199m/);
-      assert.match(sampled, /\u001b\[38;5;211m/);
-      assert.match(sampled, /\u001b\[38;5;223m/);
-      assert.match(sampled, /\u001b\[48;5;237m/);
-    });
-  });
-
-  it('renders a small slash-only ASCII emblem when it fits', () => {
-    withColor(true, () => {
-      const art = emblemArt(EMBLEM_WIDTH);
-      assert.equal(EMBLEM_HEIGHT, 4);
-      assert.equal(EMBLEM_WIDTH, 6);
-      assert.equal(art.length, EMBLEM_HEIGHT);
-      for (const line of art) {
-        assert.equal(emblemLineWidth(line), EMBLEM_WIDTH);
-        assert.match(line, /\u001b\[38;5;/);
-      }
-      const rendered = art.join('\n');
-      for (const shade of [199, 211, 223]) {
-        assert.match(rendered, new RegExp(`\\u001b\\[38;5;${shade}m`));
-      }
-      assert.deepEqual(emblemArt(EMBLEM_WIDTH - 1), []);
-      const centered = centeredEmblem(EMBLEM_WIDTH + 10);
-      assert.equal(centered.length, EMBLEM_HEIGHT);
-      assert.ok(centered.every((line) => line.startsWith(' '.repeat(5))));
-      assert.ok(centered.every((line) => emblemLineWidth(line) === EMBLEM_WIDTH + 5));
-    });
-
-    withColor(false, () => {
-      const art = emblemArt(EMBLEM_WIDTH);
-      assert.ok(art.every((line) => emblemLineWidth(line) === EMBLEM_WIDTH));
-      const plain = art.join('\n');
-      assert.match(plain, /\//);
-      assert.match(plain, /\\/);
-      assert.doesNotMatch(plain, /#/);
-      assert.doesNotMatch(plain, /\u001b\[/);
+      assert.match(sampled, /\u001b\[38;5;218m/);
+      assert.match(sampled, /\u001b\[38;5;224m/);
+      assert.match(sampled, /\u001b\[38;5;230m/);
     });
   });
 

@@ -1384,7 +1384,7 @@ static void install_css(void) {
       "headerbar.openlauncher-headerbar { background-image: none; background-color: #000000;"
       " border-bottom: 1px solid #1b1b1b; box-shadow: none; min-height: 46px;"
       " padding: 0 8px; color: #e6e6e6; }\n"
-      "headerbar.openlauncher-headerbar .openlauncher-brand { color: #ffffff;"
+      "headerbar.openlauncher-headerbar .openlauncher-brand { color: #e6e6e6;"
       " font-weight: 600; font-size: 13px; letter-spacing: 0.2px; }\n"
       /* Use our own title-button class rather than GTK's titlebutton class so */
       /* desktop themes cannot swap in larger hover icons or animated transforms. */
@@ -1470,7 +1470,7 @@ static void create_window(App *app, const char *title) {
 
   GtkWidget *brand = gtk_label_new(NULL);
   gtk_label_set_markup(GTK_LABEL(brand),
-                       "<span foreground=\"#ff00af\">\xe2\x97\x86</span>  OpenLauncher");
+                       "<span foreground=\"#ffafd7\">\xe2\x97\x86</span>  OpenLauncher");
   gtk_style_context_add_class(gtk_widget_get_style_context(brand), "openlauncher-brand");
   gtk_widget_set_margin_start(brand, 6);
   gtk_header_bar_pack_start(GTK_HEADER_BAR(app->header), brand);

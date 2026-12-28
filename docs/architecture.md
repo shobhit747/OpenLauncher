@@ -52,8 +52,7 @@ The root is resolved in this order:
   - `doctor.ts` — local checks for tools, GPU node, folders, runtimes.
   - `util.ts` — path expansion, argument splitting, formatting, tag comparison.
 - `src/ui/` — `cli-color` CLI renderers and a custom alternate-screen TUI:
-  - `theme.ts`, `art.ts`, `static.ts`, `help.ts` — palette, compact slash ASCII
-    emblem, and non-interactive output.
+  - `theme.ts`, `static.ts`, `help.ts` — palette and non-interactive output.
   - `terminal.ts`, `widgets.ts`, `screen-kit.ts` — raw-mode event loop, menus,
     prompts, multi-select checklists, scrolling, resize handling, and SGR mouse
     reporting filtered into wheel/click events with invisible hit regions.
@@ -105,9 +104,7 @@ Interactive TUI launches keep the alternate screen active instead: `launchGame`
 is called with `stdio: 'ignore'`, a live in-TUI running frame repaints an elapsed
 clock until the child exits, and an in-TUI result summary replaces the old
 terminal handoff and canonical-mode Enter prompt. The TUI palette is pure black
-(xterm `16`) with a pink, rose, and pale cream palette — hot pink `199`, rose
-`211`, pale cream `223`, and charcoal highlights `237` — plus a compact
-four-row slash-drawn ASCII emblem on the home screen and root help page. Every
+(xterm `16`) with blush `218`, rose `224`, and cream `230` accents, and every
 full-screen and static layout keeps a margin around the outer screen edges.
 Mouse support uses SGR reporting (`1000` + `1006`) enabled with the alternate
 screen and disabled on leave; raw input is filtered before keypress decoding so
@@ -142,9 +139,8 @@ clear, SGR basic/256-colour attributes, UTF-8 (including wide glyphs), mouse
 mode toggles, and synchronized-update frames (`?2026h` / `?2026l`), which defer
 painting until a complete frame is available. The grid is painted with Cairo and
 Pango on a pure-black surface using the same xterm palette indices as the TUI
-(`16` canvas with the same pink and rose accents: `199`, `211`, `223`, `237`).
-The GTK window uses a custom pure-black header bar, opens at roughly
-110 × 30 cells, and resizes the PTY (`TIOCSWINSZ`)
+(`16` canvas, `218`/`224`/`230` accents). The GTK window uses a custom pure-black
+header bar, opens at roughly 110 × 30 cells, and resizes the PTY (`TIOCSWINSZ`)
 to match the new grid.
 
 Keyboard events are translated to the terminal sequences the TUI already reads
