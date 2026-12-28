@@ -3,34 +3,33 @@ import os from 'node:os';
 import path from 'node:path';
 
 /**
- * OpenLauncher's palette: a pure black canvas with a restrained, cool analogous
- * palette — cyan-teal, light aqua, azure, and deep ocean blue — taken from
- * cli-color's xterm-256 shades. All colour output goes through cli-color's
- * xterm()/bgXterm() formatters.
+ * OpenLauncher's palette: a pure black canvas with hot pink, rose, and pale
+ * cream accents taken from cli-color's xterm-256 shades 199, 211, and 223.
+ * All colour output goes through cli-color's xterm()/bgXterm() formatters.
  */
 export const PALETTE = {
   canvas: 16, // #000000
   surface: 233, // near-black panel on the pure black canvas
   surfaceAlt: 235,
-  highlight: 24, // deep ocean blue selection band
+  highlight: 237, // charcoal selection band
   border: 239,
   borderBright: 244,
-  text: 231, // pure white
-  soft: 255, // bright cool white
+  text: 223, // pale cream
+  soft: 211, // pale rose
   muted: 250,
   faint: 245,
-  mint: 44, // cyan-teal primary accent
-  mintSoft: 80, // light aqua secondary accent
-  mintDeep: 30, // deep teal
-  sky: 39, // azure
-  skySoft: 75, // soft ice blue
-  skyDeep: 32,
-  lilac: 75, // soft ice blue
-  peach: 80, // light aqua
-  rose: 39, // azure
-  green: 44, // cyan-teal success
-  yellow: 80, // light aqua warning
-  red: 203, // muted coral for errors only
+  mint: 199, // hot pink primary accent
+  mintSoft: 211, // rose secondary accent
+  mintDeep: 198, // deep magenta-pink
+  sky: 223, // pale cream accent
+  skySoft: 211, // rose
+  skyDeep: 198, // deep magenta-pink
+  lilac: 211, // rose
+  peach: 223, // pale cream
+  rose: 199, // hot pink
+  green: 211, // rose success
+  yellow: 223, // pale cream warning
+  red: 203, // coral for errors only
   redSoft: 210,
 } as const;
 

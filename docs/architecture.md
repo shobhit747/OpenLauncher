@@ -105,11 +105,10 @@ Interactive TUI launches keep the alternate screen active instead: `launchGame`
 is called with `stdio: 'ignore'`, a live in-TUI running frame repaints an elapsed
 clock until the child exits, and an in-TUI result summary replaces the old
 terminal handoff and canonical-mode Enter prompt. The TUI palette is pure black
-(xterm `16`) with a restrained cool analogous palette — cyan-teal `44`, light
-aqua `80`, azure `39`, deep ocean-blue highlights `24`, and white `231` — plus
-a compact four-row slash-drawn ASCII emblem on the home screen and root help
-page. Every full-screen and static layout keeps a margin around the outer
-screen edges.
+(xterm `16`) with a pink, rose, and pale cream palette — hot pink `199`, rose
+`211`, pale cream `223`, and charcoal highlights `237` — plus a compact
+four-row slash-drawn ASCII emblem on the home screen and root help page. Every
+full-screen and static layout keeps a margin around the outer screen edges.
 Mouse support uses SGR reporting (`1000` + `1006`) enabled with the alternate
 screen and disabled on leave; raw input is filtered before keypress decoding so
 keyboard handling is unchanged, while widgets expose invisible hit regions for
@@ -143,8 +142,9 @@ clear, SGR basic/256-colour attributes, UTF-8 (including wide glyphs), mouse
 mode toggles, and synchronized-update frames (`?2026h` / `?2026l`), which defer
 painting until a complete frame is available. The grid is painted with Cairo and
 Pango on a pure-black surface using the same xterm palette indices as the TUI
-(`16` canvas with the same cool accents: `44`, `80`, `39`, `24`, `231`). The GTK window uses a custom pure-black
-header bar, opens at roughly 110 × 30 cells, and resizes the PTY (`TIOCSWINSZ`)
+(`16` canvas with the same pink and rose accents: `199`, `211`, `223`, `237`).
+The GTK window uses a custom pure-black header bar, opens at roughly
+110 × 30 cells, and resizes the PTY (`TIOCSWINSZ`)
 to match the new grid.
 
 Keyboard events are translated to the terminal sequences the TUI already reads

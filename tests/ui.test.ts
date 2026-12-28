@@ -32,25 +32,24 @@ function withColor(enabled: boolean, fn: () => void): void {
 }
 
 describe('theme and screen layout', () => {
-  it('uses a pure black canvas with a cool analogous cli-color palette', () => {
+  it('uses a pure black canvas with the 199, 211, and 223 cli-color palette', () => {
     assert.equal(PALETTE.canvas, 16);
-    assert.equal(PALETTE.mint, 44);
-    assert.equal(PALETTE.mintSoft, 80);
-    assert.equal(PALETTE.sky, 39);
-    assert.equal(PALETTE.text, 231);
-    assert.equal(PALETTE.highlight, 24);
-    // Normal accents stay within a small analogous cool family.
+    assert.equal(PALETTE.mint, 199);
+    assert.equal(PALETTE.mintSoft, 211);
+    assert.equal(PALETTE.sky, 223);
+    assert.equal(PALETTE.text, 223);
+    assert.equal(PALETTE.highlight, 237);
+    // Normal accents stay within the pink/rose/cream palette.
     const accents = new Set([PALETTE.mint, PALETTE.mintSoft, PALETTE.sky, PALETTE.lilac, PALETTE.peach, PALETTE.rose, PALETTE.green, PALETTE.yellow]);
-    assert.deepEqual([...accents].sort((a, b) => a - b), [39, 44, 75, 80]);
+    assert.deepEqual([...accents].sort((a, b) => a - b), [199, 211, 223]);
 
     withColor(true, () => {
       const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.sky('c')}${t.text('d')}${bgT.highlight('e')}`;
       assert.match(sampled, /\u001b\[48;5;16m/);
-      assert.match(sampled, /\u001b\[38;5;44m/);
-      assert.match(sampled, /\u001b\[38;5;80m/);
-      assert.match(sampled, /\u001b\[38;5;39m/);
-      assert.match(sampled, /\u001b\[38;5;231m/);
-      assert.match(sampled, /\u001b\[48;5;24m/);
+      assert.match(sampled, /\u001b\[38;5;199m/);
+      assert.match(sampled, /\u001b\[38;5;211m/);
+      assert.match(sampled, /\u001b\[38;5;223m/);
+      assert.match(sampled, /\u001b\[48;5;237m/);
     });
   });
 
@@ -65,7 +64,7 @@ describe('theme and screen layout', () => {
         assert.match(line, /\u001b\[38;5;/);
       }
       const rendered = art.join('\n');
-      for (const shade of [44, 80, 39]) {
+      for (const shade of [199, 211, 223]) {
         assert.match(rendered, new RegExp(`\\u001b\\[38;5;${shade}m`));
       }
       assert.deepEqual(emblemArt(EMBLEM_WIDTH - 1), []);
