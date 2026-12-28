@@ -63,6 +63,9 @@ for immediate use.
 Running `openlauncher` with no arguments opens the TUI on the alternate screen:
 
 - `↑`/`↓` (or `k`/`j`) move; `Enter` selects; `Esc` goes back; `q` quits.
+- Mouse: click a menu row to activate it, click a checklist row to toggle it,
+  scroll with the wheel, click footer hints (such as `esc back`, `y confirm` or
+  `⏎ save`), and click anywhere on a message or result screen to continue.
 - Screens: **Play**, **Library** (add by path, scan checklist, manage a game),
   **Proton** (install latest/specific release, set default, remove),
   **Prefixes** (create, bind, reset, delete), and **Settings** (games folder,
@@ -73,8 +76,8 @@ Running `openlauncher` with no arguments opens the TUI on the alternate screen:
   summary appears and Enter returns to the screen you launched from.
 - Confirmation prompts like deleting a prefix or removing a runtime require `y`.
 - The TUI has generous margins on all four screen edges, redraws cleanly on
-  terminal resize, and restores the cursor and primary screen on exit, Ctrl+C,
-  or errors.
+  terminal resize, and restores the cursor, mouse reporting and primary screen
+  on exit, Ctrl+C, or errors.
 
 The same screens are available directly from the CLI:
 

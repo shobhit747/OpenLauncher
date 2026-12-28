@@ -53,7 +53,8 @@ The root is resolved in this order:
 - `src/ui/` — `cli-color` CLI renderers and a custom alternate-screen TUI:
   - `theme.ts`, `static.ts`, `help.ts` — palette and non-interactive output.
   - `terminal.ts`, `widgets.ts`, `screen-kit.ts` — raw-mode event loop, menus,
-    prompts, multi-select checklists, scrolling and resize handling.
+    prompts, multi-select checklists, scrolling, resize handling, and SGR mouse
+    reporting filtered into wheel/click events with invisible hit regions.
   - `home-screen.ts`, `library-screen.ts`, `proton-screen.ts`,
     `prefix-screen.ts`, `settings-screen.ts`, `launch-flow.ts`, `interactive.ts`
     — interactive screens and routing.
@@ -98,6 +99,10 @@ clock until the child exits, and an in-TUI result summary replaces the old
 terminal handoff and canonical-mode Enter prompt. The TUI palette is pure black
 (xterm `16`) with blush `218`, rose `224`, and cream `230` accents, and every
 full-screen and static layout keeps a margin around the outer screen edges.
+Mouse support uses SGR reporting (`1000` + `1006`) enabled with the alternate
+screen and disabled on leave; raw input is filtered before keypress decoding so
+keyboard handling is unchanged, while widgets expose invisible hit regions for
+menu rows, checklist items, and footer hints.
 
 ## Proton-GE installation
 

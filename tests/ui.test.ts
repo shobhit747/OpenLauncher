@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { Canvas, type Chrome } from '../src/ui/terminal.js';
+import { Canvas, type Chrome, type MouseEvent } from '../src/ui/terminal.js';
 import {
   bgT,
   configureColor,
@@ -9,6 +9,15 @@ import {
   t,
   withScreenMargin,
 } from '../src/ui/theme.js';
+import {
+  bodyRow,
+  hintMatchesKey,
+  hintRegions,
+  hitRegionAt,
+  isLeftPress,
+  rowRegion,
+  wheelDelta,
+} from '../src/ui/widgets.js';
 
 function withColor(enabled: boolean, fn: () => void): void {
   const saved = process.env.NO_COLOR;
@@ -65,5 +74,53 @@ describe('theme and screen layout', () => {
 
   it('indents static CLI blocks while leaving blank lines untouched', () => {
     assert.equal(withScreenMargin('alpha\n\nbeta'), '  alpha\n\n  beta');
+  });
+
+  it('maps invisible mouse regions to the composed frame geometry', () => {
+    const canvas = new Canvas(100, 30);
+    assert.equal(bodyRow(canvas, 0), 6);
+    assert.equal(bodyRow(canvas, 4), 10);
+
+    const row = rowRegion(canvas, 'item:2', 4);
+    assert.deepEqual(row, { id: 'item:2', x: 0, y: 10, width: 100, height: 1 });
+    assert.equal(hitRegionAt([row], 50, 10)?.id, 'item:2');
+    assert.equal(hitRegionAt([row], 50, 11), undefined);
+
+    const hints = hintRegions(canvas, [
+      { key: 'q', label: 'quit' },
+      { key: 'n / esc', label: 'cancel' },
+    ]);
+    assert.equal(hints.length, 2);
+    assert.equal(hints[0]!.x, canvas.left);
+    assert.equal(hints[0]!.y, 27);
+    assert.equal(hints[0]!.width, 6);
+    assert.equal(hints[1]!.x, canvas.left + 11);
+    assert.equal(hints[1]!.width, 14);
+    assert.equal(hitRegionAt(hints, hints[1]!.x + 2, 27)?.id, 'hint:1');
+    assert.equal(hitRegionAt(hints, hints[1]!.x + 2, 26), undefined);
+  });
+
+  it('classifies mouse presses, wheel events, and footer hint keys', () => {
+    const base: MouseEvent = {
+      x: 0,
+      y: 0,
+      button: 'left',
+      action: 'press',
+      ctrl: false,
+      meta: false,
+      shift: false,
+    };
+    assert.equal(isLeftPress(base), true);
+    assert.equal(isLeftPress({ ...base, action: 'release' }), false);
+    assert.equal(isLeftPress({ ...base, button: 'right' }), false);
+    assert.equal(wheelDelta({ ...base, button: 'wheel-up' }), -1);
+    assert.equal(wheelDelta({ ...base, button: 'wheel-down' }), 1);
+    assert.equal(wheelDelta(base), 0);
+    assert.equal(wheelDelta({ ...base, button: 'wheel-down', action: 'release' }), 0);
+
+    assert.equal(hintMatchesKey({ key: 'n / esc', label: 'cancel' }, 'esc'), true);
+    assert.equal(hintMatchesKey({ key: 'n / esc', label: 'cancel' }, 'n'), true);
+    assert.equal(hintMatchesKey({ key: 'ctrl+u', label: 'clear' }, 'ctrl+u'), true);
+    assert.equal(hintMatchesKey({ key: 'q', label: 'quit' }, 'esc'), false);
   });
 });

@@ -2,11 +2,13 @@ import type { LauncherError } from '../core/errors.js';
 import {
   type Canvas,
   type Chrome,
+  type HitRegion,
   isBackspaceKey,
   isEnterKey,
   isEscapeKey,
   makeCanvas,
   type KeyEvent,
+  type MouseEvent,
   type TerminalSession,
   type TermEvent,
 } from './terminal.js';
@@ -89,6 +91,78 @@ export function renderMenuRow(
   const hintStyled = t.muted(hintText);
   const badge = item.badge ? `  ${item.badge}` : '';
   return fit(`  ${label}  ${hintStyled}${badge}`, width);
+}
+
+// ---------------------------------------------------------------------------
+// Invisible mouse hit regions
+// ---------------------------------------------------------------------------
+
+/** Number of composed rows above the body: brand, context, border, blank. */
+const BODY_ROW_OFFSET = 4;
+
+/** Zero-based terminal row for a body line index. */
+export function bodyRow(canvas: Canvas, bodyIndex: number): number {
+  return canvas.marginY + BODY_ROW_OFFSET + bodyIndex;
+}
+
+/** Full-row hit region for one body line, using terminal coordinates. */
+export function rowRegion(
+  canvas: Canvas,
+  id: string,
+  bodyIndex: number,
+  x = 0,
+  width = canvas.cols,
+): HitRegion {
+  return { id, x, y: bodyRow(canvas, bodyIndex), width, height: 1 };
+}
+
+/** Hit regions for each footer hint, matching the rendered hint spacing exactly. */
+export function hintRegions(canvas: Canvas, footerHints: Hint[]): HitRegion[] {
+  const regions: HitRegion[] = [];
+  const y = canvas.rows - canvas.marginY - 1;
+  let offset = 0;
+  for (let index = 0; index < footerHints.length; index += 1) {
+    const hint = footerHints[index]!;
+    const width = visibleLength(hint.key) + 1 + visibleLength(hint.label);
+    if (offset < canvas.width && width > 0) {
+      regions.push({
+        id: `hint:${index}`,
+        x: canvas.left + offset,
+        y,
+        width: Math.min(width, canvas.width - offset),
+        height: 1,
+      });
+    }
+    offset += width + 5; // "  ·  " separator between hints
+  }
+  return regions;
+}
+
+export function hitRegionAt(regions: readonly HitRegion[], x: number, y: number): HitRegion | undefined {
+  return regions.find(
+    (region) => x >= region.x && x < region.x + region.width && y >= region.y && y < region.y + region.height,
+  );
+}
+
+export function isLeftPress(mouse: MouseEvent): boolean {
+  return mouse.button === 'left' && mouse.action === 'press';
+}
+
+/** -1 on wheel up, +1 on wheel down, 0 for any other mouse event. */
+export function wheelDelta(mouse: MouseEvent): number {
+  if (mouse.action !== 'press') return 0;
+  if (mouse.button === 'wheel-up') return -1;
+  if (mouse.button === 'wheel-down') return 1;
+  return 0;
+}
+
+export function hintMatchesKey(hint: Hint, ...keys: string[]): boolean {
+  const raw = hint.key.trim().toLowerCase();
+  const tokens = raw.split(/[\s/]+/).filter(Boolean);
+  return keys.some((key) => {
+    const wanted = key.toLowerCase();
+    return raw === wanted || tokens.includes(wanted);
+  });
 }
 
 export function wrapPlain(text: string, width: number): string[] {
@@ -202,6 +276,7 @@ export async function selectMenu(session: TerminalSession, options: SelectOption
   }
 
   let scrollStart = 0;
+  let hits: HitRegion[] = [];
   const defaultHints: Hint[] = [
     { key: '↑↓', label: 'move' },
     { key: '⏎', label: 'select' },
@@ -210,8 +285,20 @@ export async function selectMenu(session: TerminalSession, options: SelectOption
   if (options.qQuits) defaultHints.push({ key: 'q', label: 'quit' });
   const footerHints = options.hints ?? defaultHints;
 
+  const selectIndex = (index: number): SelectOutcome | null => {
+    if (!navigable.includes(index)) return null;
+    return { type: 'select', value: items[index]!.value, index };
+  };
+
+  const moveBy = (delta: number): void => {
+    if (navigable.length === 0) return;
+    const pos = navigable.indexOf(selectedIndex);
+    selectedIndex = navigable[(pos + delta + navigable.length) % navigable.length]!;
+  };
+
   const draw = (): void => {
     const canvas: Canvas = makeCanvas(session);
+    const nextHits: HitRegion[] = [];
     const fixed: string[] = [];
     fixed.push(t.boldText(options.title));
     if (options.subtitle) fixed.push(t.muted(truncate(options.subtitle, canvas.width)));
@@ -227,9 +314,18 @@ export async function selectMenu(session: TerminalSession, options: SelectOption
     scrollStart = visible.start;
 
     const listLines: string[] = [];
-    if (visible.topHidden > 0) listLines.push(t.faint(`  ↑ ${visible.topHidden} more`));
+    let bodyIndex = fixed.length;
+    if (visible.topHidden > 0) {
+      listLines.push(t.faint(`  ↑ ${visible.topHidden} more`));
+      bodyIndex += 1;
+    }
     for (let index = visible.start; index < visible.end; index += 1) {
-      listLines.push(renderMenuRow(items[index]!, index === selectedIndex, canvas.width, labelWidth));
+      const item = items[index]!;
+      listLines.push(renderMenuRow(item, index === selectedIndex, canvas.width, labelWidth));
+      if (!item.separator && !item.disabled) {
+        nextHits.push(rowRegion(canvas, `item:${index}`, bodyIndex));
+      }
+      bodyIndex += 1;
     }
     if (visible.bottomHidden > 0) listLines.push(t.faint(`  ↓ ${visible.bottomHidden} more`));
 
@@ -238,6 +334,8 @@ export async function selectMenu(session: TerminalSession, options: SelectOption
       for (const line of emptyLines) listLines.push(`  ${t.muted(line)}`);
     }
 
+    nextHits.push(...hintRegions(canvas, footerHints));
+    hits = nextHits;
     session.writeFrame(canvas.compose(chrome, [...fixed, ...listLines], footerHints));
   };
 
@@ -245,6 +343,32 @@ export async function selectMenu(session: TerminalSession, options: SelectOption
     draw();
     const event: TermEvent = await session.nextEvent();
     if (event.type === 'resize') continue;
+    if (event.type === 'mouse') {
+      const wheel = wheelDelta(event.mouse);
+      if (wheel !== 0) {
+        moveBy(wheel);
+        continue;
+      }
+      if (!isLeftPress(event.mouse)) continue;
+      const hit = hitRegionAt(hits, event.mouse.x, event.mouse.y);
+      if (!hit) continue;
+      if (hit.id.startsWith('item:')) {
+        const outcome = selectIndex(Number(hit.id.slice(5)));
+        if (outcome) return outcome;
+        continue;
+      }
+      if (hit.id.startsWith('hint:')) {
+        const hint = footerHints[Number(hit.id.slice(5))];
+        if (!hint) continue;
+        if (hintMatchesKey(hint, 'esc')) return { type: 'back' };
+        if (hintMatchesKey(hint, 'q')) return options.qQuits ? { type: 'quit' } : { type: 'back' };
+        if (hintMatchesKey(hint, '⏎', 'enter', 'return')) {
+          const outcome = selectIndex(selectedIndex);
+          if (outcome) return outcome;
+        }
+      }
+      continue;
+    }
     const key = event.key;
 
     if (isEscapeKey(key)) return { type: 'back' };
@@ -254,15 +378,11 @@ export async function selectMenu(session: TerminalSession, options: SelectOption
     }
 
     if (isDown(key)) {
-      if (navigable.length === 0) continue;
-      const pos = navigable.indexOf(selectedIndex);
-      selectedIndex = navigable[(pos + 1) % navigable.length]!;
+      moveBy(1);
       continue;
     }
     if (isUp(key)) {
-      if (navigable.length === 0) continue;
-      const pos = navigable.indexOf(selectedIndex);
-      selectedIndex = navigable[(pos - 1 + navigable.length) % navigable.length]!;
+      moveBy(-1);
       continue;
     }
     if (key.name === 'pagedown') {
@@ -286,9 +406,8 @@ export async function selectMenu(session: TerminalSession, options: SelectOption
       continue;
     }
     if (isEnterKey(key)) {
-      if (navigable.includes(selectedIndex)) {
-        return { type: 'select', value: items[selectedIndex]!.value, index: selectedIndex };
-      }
+      const outcome = selectIndex(selectedIndex);
+      if (outcome) return outcome;
     }
   }
 }
@@ -323,6 +442,7 @@ export async function multiSelect(session: TerminalSession, options: MultiSelect
   let selectedIndex = 0;
   let scrollStart = 0;
   let notice: Notice | null = options.notice ?? null;
+  let hits: HitRegion[] = [];
   const footerHints = options.hints ?? [
     { key: '↑↓', label: 'move' },
     { key: 'space', label: 'toggle' },
@@ -330,8 +450,32 @@ export async function multiSelect(session: TerminalSession, options: MultiSelect
     { key: 'esc', label: 'cancel' },
   ];
 
+  const moveBy = (delta: number): void => {
+    const count = Math.max(1, items.length);
+    selectedIndex = (selectedIndex + delta + count) % count;
+    notice = null;
+  };
+
+  const toggleSelected = (): void => {
+    const item = items[selectedIndex];
+    if (item && !item.disabled) {
+      item.checked = !item.checked;
+      notice = null;
+    }
+  };
+
+  const submit = (): MultiOutcome | null => {
+    const values = items.filter((item) => item.checked && !item.disabled).map((item) => item.value);
+    if (values.length === 0) {
+      notice = { kind: 'warn', text: 'Select at least one item with space first.' };
+      return null;
+    }
+    return { type: 'submit', values };
+  };
+
   const draw = (): void => {
     const canvas = makeCanvas(session);
+    const nextHits: HitRegion[] = [];
     const fixed: string[] = [t.boldText(options.title)];
     if (options.subtitle) fixed.push(t.muted(truncate(options.subtitle, canvas.width)));
     if (notice) fixed.push(noticeLine(notice));
@@ -342,7 +486,11 @@ export async function multiSelect(session: TerminalSession, options: MultiSelect
     const visible = computeWindow(items.length, selectedIndex, maxList, scrollStart);
     scrollStart = visible.start;
     const list: string[] = [];
-    if (visible.topHidden > 0) list.push(t.faint(`  ↑ ${visible.topHidden} more`));
+    let bodyIndex = fixed.length;
+    if (visible.topHidden > 0) {
+      list.push(t.faint(`  ↑ ${visible.topHidden} more`));
+      bodyIndex += 1;
+    }
 
     for (let index = visible.start; index < visible.end; index += 1) {
       const item = items[index]!;
@@ -357,10 +505,14 @@ export async function multiSelect(session: TerminalSession, options: MultiSelect
       const badge = item.badge ? `  ${item.badge}` : '';
       const row = `${marker} ${check} ${label}  ${hint}${badge}`;
       list.push(selected ? bgT.highlight(fit(row, canvas.width)) : fit(row, canvas.width));
+      if (!item.disabled) nextHits.push(rowRegion(canvas, `item:${index}`, bodyIndex));
+      bodyIndex += 1;
     }
     if (visible.bottomHidden > 0) list.push(t.faint(`  ↓ ${visible.bottomHidden} more`));
     if (items.length === 0) list.push(`  ${t.muted('No candidates to show.')}`);
 
+    nextHits.push(...hintRegions(canvas, footerHints));
+    hits = nextHits;
     session.writeFrame(canvas.compose(chrome, [...fixed, ...list], footerHints));
   };
 
@@ -368,34 +520,58 @@ export async function multiSelect(session: TerminalSession, options: MultiSelect
     draw();
     const event = await session.nextEvent();
     if (event.type === 'resize') continue;
+    if (event.type === 'mouse') {
+      const wheel = wheelDelta(event.mouse);
+      if (wheel !== 0) {
+        moveBy(wheel);
+        continue;
+      }
+      if (!isLeftPress(event.mouse)) continue;
+      const hit = hitRegionAt(hits, event.mouse.x, event.mouse.y);
+      if (!hit) continue;
+      if (hit.id.startsWith('item:')) {
+        const index = Number(hit.id.slice(5));
+        const item = items[index];
+        if (item && !item.disabled) {
+          selectedIndex = index;
+          item.checked = !item.checked;
+          notice = null;
+        }
+        continue;
+      }
+      if (hit.id.startsWith('hint:')) {
+        const hint = footerHints[Number(hit.id.slice(5))];
+        if (!hint) continue;
+        if (hintMatchesKey(hint, 'esc', 'q')) return { type: 'back' };
+        if (hintMatchesKey(hint, 'space')) {
+          toggleSelected();
+          continue;
+        }
+        if (hintMatchesKey(hint, '⏎', 'enter', 'return')) {
+          const outcome = submit();
+          if (outcome) return outcome;
+        }
+      }
+      continue;
+    }
     const key = event.key;
 
     if (isEscapeKey(key) || key.name === 'q') return { type: 'back' };
     if (isDown(key)) {
-      selectedIndex = (selectedIndex + 1) % Math.max(1, items.length);
-      notice = null;
+      moveBy(1);
       continue;
     }
     if (isUp(key)) {
-      selectedIndex = (selectedIndex - 1 + Math.max(1, items.length)) % Math.max(1, items.length);
-      notice = null;
+      moveBy(-1);
       continue;
     }
     if (key.text === ' ' || key.name === 'space') {
-      const item = items[selectedIndex];
-      if (item && !item.disabled) {
-        item.checked = !item.checked;
-        notice = null;
-      }
+      toggleSelected();
       continue;
     }
     if (isEnterKey(key)) {
-      const values = items.filter((item) => item.checked && !item.disabled).map((item) => item.value);
-      if (values.length === 0) {
-        notice = { kind: 'warn', text: 'Select at least one item with space first.' };
-        continue;
-      }
-      return { type: 'submit', values };
+      const outcome = submit();
+      if (outcome) return outcome;
     }
   }
 }
@@ -461,11 +637,29 @@ export async function inputPrompt(session: TerminalSession, options: InputOption
   let chars = Array.from(options.initialValue ?? '');
   let cursor = chars.length;
   let error: string | null = null;
+  let hits: HitRegion[] = [];
   const footerHints: Hint[] = options.hints ?? [
     { key: '⏎', label: 'save' },
     { key: 'esc', label: 'cancel' },
     { key: 'ctrl+u', label: 'clear' },
   ];
+
+  const submit = (): InputOutcome | null => {
+    const value = chars.join('');
+    error = null;
+    if (!value.trim() && !options.allowEmpty) {
+      error = 'A value is required.';
+      return null;
+    }
+    if (options.validate) {
+      const result = options.validate(value);
+      if (typeof result === 'string' && result.length > 0) {
+        error = result;
+        return null;
+      }
+    }
+    return { type: 'submit', value };
+  };
 
   const draw = (): void => {
     const canvas = makeCanvas(session);
@@ -482,6 +676,7 @@ export async function inputPrompt(session: TerminalSession, options: InputOption
       body.push(`  ${t.faint(truncate(options.hint, canvas.width - 2))}`);
     }
 
+    hits = hintRegions(canvas, footerHints);
     session.writeFrame(canvas.compose(chrome, body, footerHints));
   };
 
@@ -489,24 +684,32 @@ export async function inputPrompt(session: TerminalSession, options: InputOption
     draw();
     const event = await session.nextEvent();
     if (event.type === 'resize') continue;
+    if (event.type === 'mouse') {
+      if (!isLeftPress(event.mouse)) continue;
+      const hit = hitRegionAt(hits, event.mouse.x, event.mouse.y);
+      if (!hit || !hit.id.startsWith('hint:')) continue;
+      const hint = footerHints[Number(hit.id.slice(5))];
+      if (!hint) continue;
+      if (hintMatchesKey(hint, 'esc')) return { type: 'back' };
+      if (hintMatchesKey(hint, '⏎', 'enter', 'return')) {
+        const outcome = submit();
+        if (outcome) return outcome;
+        continue;
+      }
+      if (hintMatchesKey(hint, 'ctrl+u')) {
+        chars = [];
+        cursor = 0;
+        error = null;
+      }
+      continue;
+    }
     const key = event.key;
 
     if (isEscapeKey(key)) return { type: 'back' };
     if (isEnterKey(key)) {
-      const value = chars.join('');
-      error = null;
-      if (!value.trim() && !options.allowEmpty) {
-        error = 'A value is required.';
-        continue;
-      }
-      if (options.validate) {
-        const result = options.validate(value);
-        if (typeof result === 'string' && result.length > 0) {
-          error = result;
-          continue;
-        }
-      }
-      return { type: 'submit', value };
+      const outcome = submit();
+      if (outcome) return outcome;
+      continue;
     }
     if (key.ctrl) {
       if (key.name === 'u') {
@@ -598,6 +801,7 @@ export async function confirmPrompt(session: TerminalSession, options: ConfirmOp
     { key: 'n / esc', label: 'cancel' },
   ];
   const tone = options.tone ?? 'danger';
+  let hits: HitRegion[] = [];
 
   const draw = (): void => {
     const canvas = makeCanvas(session);
@@ -623,6 +827,7 @@ export async function confirmPrompt(session: TerminalSession, options: ConfirmOp
         ],
       }),
     );
+    hits = hintRegions(canvas, footerHints);
     session.writeFrame(canvas.compose(chrome, body, footerHints));
   };
 
@@ -630,6 +835,16 @@ export async function confirmPrompt(session: TerminalSession, options: ConfirmOp
     draw();
     const event = await session.nextEvent();
     if (event.type === 'resize') continue;
+    if (event.type === 'mouse') {
+      if (!isLeftPress(event.mouse)) continue;
+      const hit = hitRegionAt(hits, event.mouse.x, event.mouse.y);
+      if (!hit || !hit.id.startsWith('hint:')) continue;
+      const hint = footerHints[Number(hit.id.slice(5))];
+      if (!hint) continue;
+      if (hintMatchesKey(hint, 'y')) return { type: 'confirm' };
+      if (hintMatchesKey(hint, 'n', 'esc', 'q')) return { type: 'back' };
+      continue;
+    }
     const key = event.key;
     if (isEscapeKey(key) || key.name === 'q' || key.name === 'n') return { type: 'back' };
     if (key.name === 'y') return { type: 'confirm' };
@@ -677,6 +892,11 @@ export async function messageScreen(session: TerminalSession, options: MessageOp
     draw();
     const event = await session.nextEvent();
     if (event.type === 'resize') continue;
+    // A click anywhere—including the footer hint—continues past an informational screen.
+    if (event.type === 'mouse') {
+      if (isLeftPress(event.mouse)) return;
+      continue;
+    }
     // A stray key should never dismiss a result or error the user has not read yet.
     if (isEnterKey(event.key) || isEscapeKey(event.key) || event.key.name === 'q' || event.key.name === 'space') return;
   }

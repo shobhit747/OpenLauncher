@@ -9,6 +9,7 @@ import { makeChrome, type RootRoute } from './screen-kit.js';
 import {
   type Canvas,
   type Chrome,
+  type HitRegion,
   isEnterKey,
   isEscapeKey,
   makeCanvas,
@@ -18,10 +19,16 @@ import {
 import { box, fit, shortPath, t, type Hint } from './theme.js';
 import {
   computeWindow,
+  hintMatchesKey,
+  hintRegions,
+  hitRegionAt,
+  isLeftPress,
   messageScreen,
   renderMenuRow,
+  rowRegion,
   selectMenu,
   type MenuItem,
+  wheelDelta,
 } from './widgets.js';
 
 function greetingForHour(hour = new Date().getHours()): string {
@@ -92,6 +99,7 @@ export async function homeScreen(
   ];
 
   let selectedIndex = 0;
+  let hits: HitRegion[] = [];
   const labelWidth = 10;
   const footerHints: Hint[] = [
     { key: '↑↓', label: 'move' },
@@ -103,8 +111,19 @@ export async function homeScreen(
     tagline: 'Standalone Windows games on Linux — Proton-GE, no Steam attached.',
   });
 
+  const activate = (): { type: 'route'; route: RootRoute } | { type: 'quit' } => {
+    const value = menuItems[selectedIndex]!.value;
+    if (value === 'quit') return { type: 'quit' };
+    return { type: 'route', route: value as RootRoute };
+  };
+
+  const moveBy = (delta: number): void => {
+    selectedIndex = (selectedIndex + delta + menuItems.length) % menuItems.length;
+  };
+
   const draw = (): void => {
     const canvas: Canvas = makeCanvas(session);
+    const nextHits: HitRegion[] = [];
     const body: string[] = [];
     const greeting = greetingForHour();
     const subtitle = 'Pick a game or tune your setup.';
@@ -115,6 +134,7 @@ export async function homeScreen(
       const rightWidth = canvas.width - gap - leftWidth;
       const leftLines: string[] = [t.boldText(greeting), t.muted(subtitle), ''];
       for (let index = 0; index < menuItems.length; index += 1) {
+        nextHits.push(rowRegion(canvas, `menu:${index}`, leftLines.length, 0, canvas.left + leftWidth));
         leftLines.push(renderMenuRow(menuItems[index]!, index === selectedIndex, leftWidth, labelWidth));
       }
 
@@ -156,6 +176,7 @@ export async function homeScreen(
     } else {
       body.push(t.boldText(greeting), t.muted(subtitle), '');
       for (let index = 0; index < menuItems.length; index += 1) {
+        nextHits.push(rowRegion(canvas, `menu:${index}`, body.length));
         body.push(renderMenuRow(menuItems[index]!, index === selectedIndex, canvas.width, labelWidth));
       }
       body.push('');
@@ -171,6 +192,8 @@ export async function homeScreen(
       body.push(`  ${t.faint('Folder')}  ${t.faint(shortPath(config.gamesDir))}`);
     }
 
+    nextHits.push(...hintRegions(canvas, footerHints));
+    hits = nextHits;
     session.writeFrame(canvas.compose(chrome, body, footerHints));
   };
 
@@ -178,16 +201,41 @@ export async function homeScreen(
     draw();
     const event: TermEvent = await session.nextEvent();
     if (event.type === 'resize') continue;
+    if (event.type === 'mouse') {
+      const wheel = wheelDelta(event.mouse);
+      if (wheel !== 0) {
+        moveBy(wheel);
+        continue;
+      }
+      if (!isLeftPress(event.mouse)) continue;
+      const hit = hitRegionAt(hits, event.mouse.x, event.mouse.y);
+      if (!hit) continue;
+      if (hit.id.startsWith('menu:')) {
+        const index = Number(hit.id.slice(5));
+        if (menuItems[index]) {
+          selectedIndex = index;
+          return activate();
+        }
+        continue;
+      }
+      if (hit.id.startsWith('hint:')) {
+        const hint = footerHints[Number(hit.id.slice(5))];
+        if (!hint) continue;
+        if (hintMatchesKey(hint, 'q')) return { type: 'quit' };
+        if (hintMatchesKey(hint, '⏎', 'enter', 'return')) return activate();
+      }
+      continue;
+    }
     const key = event.key;
 
     if (key.name === 'q') return { type: 'quit' };
     if (isEscapeKey(key)) continue;
     if (isDown(key)) {
-      selectedIndex = (selectedIndex + 1) % menuItems.length;
+      moveBy(1);
       continue;
     }
     if (isUp(key)) {
-      selectedIndex = (selectedIndex - 1 + menuItems.length) % menuItems.length;
+      moveBy(-1);
       continue;
     }
     if (key.name === 'home') {
@@ -198,11 +246,7 @@ export async function homeScreen(
       selectedIndex = menuItems.length - 1;
       continue;
     }
-    if (isEnterKey(key)) {
-      const value = menuItems[selectedIndex]!.value;
-      if (value === 'quit') return { type: 'quit' };
-      return { type: 'route', route: value as RootRoute };
-    }
+    if (isEnterKey(key)) return activate();
   }
 }
 

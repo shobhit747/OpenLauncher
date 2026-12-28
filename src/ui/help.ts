@@ -48,8 +48,9 @@ const SPECS: Record<string, HelpSpec> = {
           'folder, runtimes/proton/ holds downloaded GE-Proton builds, prefixes/ holds Windows',
           'prefixes, and data/ stores settings, the library, caches and logs.',
           '',
-          'Run it with no arguments to open the interactive pure-black interface. Every screen',
-          'is also available as a script-friendly subcommand. Use "openlauncher help <command>".',
+          'Run it with no arguments to open the interactive pure-black interface, navigable by',
+          'keyboard or mouse. Every screen is also a script-friendly subcommand: see',
+          '"openlauncher help <command>".',
         ],
       },
       {

@@ -1,4 +1,6 @@
 import readline from 'node:readline';
+import { PassThrough } from 'node:stream';
+import { StringDecoder } from 'node:string_decoder';
 import { APP_VERSION } from '../core/paths.js';
 import type { AppPaths } from '../core/paths.js';
 import {
@@ -23,7 +25,42 @@ export interface KeyEvent {
   text: string;
 }
 
-export type TermEvent = { type: 'key'; key: KeyEvent } | { type: 'resize' };
+export type MouseButton =
+  | 'left'
+  | 'middle'
+  | 'right'
+  | 'none'
+  | 'wheel-up'
+  | 'wheel-down'
+  | 'wheel-left'
+  | 'wheel-right';
+
+export interface MouseEvent {
+  /** Zero-based terminal column. */
+  x: number;
+  /** Zero-based terminal row. */
+  y: number;
+  button: MouseButton;
+  action: 'press' | 'release' | 'drag' | 'move';
+  ctrl: boolean;
+  meta: boolean;
+  shift: boolean;
+}
+
+export interface HitRegion {
+  id: string;
+  /** Zero-based terminal column. */
+  x: number;
+  /** Zero-based terminal row. */
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type TermEvent =
+  | { type: 'key'; key: KeyEvent }
+  | { type: 'mouse'; mouse: MouseEvent }
+  | { type: 'resize' };
 
 export class QuitRequested extends Error {
   constructor() {
@@ -32,13 +69,47 @@ export class QuitRequested extends Error {
   }
 }
 
-const ENTER_SCREEN = '\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[2J\x1b[H';
-const LEAVE_SCREEN = '\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l';
+const ENTER_SCREEN = '\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1000h\x1b[?1006h\x1b[2J\x1b[H';
+const LEAVE_SCREEN = '\x1b[0m\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l';
 const SYNC_BEGIN = '\x1b[?2026h';
 const SYNC_END = '\x1b[?2026l';
+const SGR_MOUSE_AT_START = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/;
+const INCOMPLETE_SGR_MOUSE = /^\x1b\[<\d*(?:;\d*(?:;\d*)?)?$/;
+
+/** Parse an SGR (1006) mouse report matched by the caller. */
+function parseSgrMouse(match: RegExpExecArray): MouseEvent {
+  const code = Number(match[1]);
+  const x = Math.max(0, Number(match[2]) - 1);
+  const y = Math.max(0, Number(match[3]) - 1);
+  const released = match[4] === 'm';
+  const ctrl = (code & 16) !== 0;
+  const meta = (code & 8) !== 0;
+  const shift = (code & 4) !== 0;
+  const motion = (code & 32) !== 0;
+  const wheel = (code & 64) !== 0;
+  const low = code & 3;
+
+  let button: MouseButton;
+  let action: MouseEvent['action'];
+  if (wheel) {
+    button =
+      low === 0
+        ? 'wheel-up'
+        : low === 1
+          ? 'wheel-down'
+          : low === 2
+            ? 'wheel-left'
+            : 'wheel-right';
+    action = 'press';
+  } else {
+    button = low === 0 ? 'left' : low === 1 ? 'middle' : low === 2 ? 'right' : 'none';
+    action = motion ? 'drag' : released ? 'release' : 'press';
+  }
+  return { x, y, button, action, ctrl, meta, shift };
+}
 
 /**
- * Owns the alternate screen, raw keyboard input, and mouse-free framing.
+ * Owns the alternate screen, raw keyboard input, mouse reporting, and framing.
  * Widgets call nextEvent() and write full frames through Canvas.
  */
 export class TerminalSession {
@@ -46,6 +117,9 @@ export class TerminalSession {
   private readonly queue: TermEvent[] = [];
   private waiter: ((event: TermEvent) => void) | null = null;
   private keypressReady = false;
+  private readonly keyStream = new PassThrough();
+  private decoder = new StringDecoder('utf8');
+  private pendingInput = '';
 
   private readonly onKeypress = (str: string, key?: readline.Key): void => {
     if (!this.active) return;
@@ -58,6 +132,41 @@ export class TerminalSession {
       text: str ?? '',
     };
     this.push({ type: 'key', key: event });
+  };
+
+  /** Split SGR mouse reports out of raw stdin before Node's keypress decoder sees them. */
+  private readonly onStdinData = (chunk: Buffer | string): void => {
+    if (!this.active) return;
+    const text = typeof chunk === 'string' ? chunk : this.decoder.write(chunk);
+    let buffer = this.pendingInput + text;
+    this.pendingInput = '';
+    let pass = '';
+    let cursor = 0;
+
+    while (cursor < buffer.length) {
+      const start = buffer.indexOf('\x1b[<', cursor);
+      if (start === -1) {
+        pass += buffer.slice(cursor);
+        break;
+      }
+      pass += buffer.slice(cursor, start);
+      const rest = buffer.slice(start);
+      const match = SGR_MOUSE_AT_START.exec(rest);
+      if (match) {
+        this.push({ type: 'mouse', mouse: parseSgrMouse(match) });
+        cursor = start + match[0].length;
+        continue;
+      }
+      if (INCOMPLETE_SGR_MOUSE.test(rest)) {
+        this.pendingInput = rest;
+        break;
+      }
+      // Not a mouse report: let the keypress decoder handle the escape normally.
+      pass += '\x1b';
+      cursor = start + 1;
+    }
+
+    if (pass.length > 0) this.keyStream.write(pass);
   };
 
   private readonly onResize = (): void => {
@@ -92,20 +201,25 @@ export class TerminalSession {
   }
 
   private attach(): void {
-    process.stdin.on('keypress', this.onKeypress);
+    process.stdin.on('data', this.onStdinData);
     process.stdout.on('resize', this.onResize);
   }
 
   private detach(): void {
-    process.stdin.off('keypress', this.onKeypress);
+    process.stdin.off('data', this.onStdinData);
     process.stdout.off('resize', this.onResize);
+    this.pendingInput = '';
+    this.decoder = new StringDecoder('utf8');
   }
 
   private enterFullscreen(): void {
     if (!this.keypressReady) {
-      readline.emitKeypressEvents(process.stdin);
+      readline.emitKeypressEvents(this.keyStream);
+      this.keyStream.on('keypress', this.onKeypress);
       this.keypressReady = true;
     }
+    this.pendingInput = '';
+    this.decoder = new StringDecoder('utf8');
     process.stdout.write(ENTER_SCREEN);
     this.attach();
     if (typeof process.stdin.setRawMode === 'function') process.stdin.setRawMode(true);
