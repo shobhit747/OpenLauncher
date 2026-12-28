@@ -1,5 +1,5 @@
 import { APP_VERSION } from '../core/paths.js';
-import { brand, brandRight, fit, t, terminalWidth, visibleLength } from './theme.js';
+import { brand, brandRight, contentColumns, fit, t, visibleLength } from './theme.js';
 
 interface HelpSection {
   heading: string;
@@ -48,7 +48,7 @@ const SPECS: Record<string, HelpSpec> = {
           'folder, runtimes/proton/ holds downloaded GE-Proton builds, prefixes/ holds Windows',
           'prefixes, and data/ stores settings, the library, caches and logs.',
           '',
-          'Run it with no arguments to open the interactive dark-theme interface. Every screen',
+          'Run it with no arguments to open the interactive pure-black interface. Every screen',
           'is also available as a script-friendly subcommand. Use "openlauncher help <command>".',
         ],
       },
@@ -579,7 +579,7 @@ export function renderHelp(topic = ''): string | null {
   const spec = SPECS[key];
   if (!spec) return null;
 
-  const width = Math.min(terminalWidth(100), 104);
+  const width = contentColumns(104);
   const lines: string[] = [];
   const isRoot = key === '';
 

@@ -18,19 +18,21 @@ import {
   box,
   brand,
   brandRight,
+  CLI_MARGIN_X,
+  contentColumns,
   fit,
   hints,
   middlePath,
   sectionHeading,
   shortPath,
   t,
-  terminalWidth,
   truncate,
   visibleLength,
+  withScreenMargin,
 } from './theme.js';
 
-export function contentWidth(max = 112): number {
-  return Math.min(terminalWidth(100), max);
+export function contentWidth(max = 104): number {
+  return contentColumns(max);
 }
 
 /** Compact top matter used by static command output and the TUI header. */
@@ -449,7 +451,7 @@ export function bannerLines(plan: LaunchPlan, width = contentWidth()): string[] 
 
 export function printBanner(plan: LaunchPlan): void {
   const width = contentWidth();
-  process.stdout.write(`${bannerLines(plan, width).join('\n')}\n`);
+  process.stdout.write(`${withScreenMargin(bannerLines(plan, width).join('\n'))}\n`);
 }
 
 export function exitSummaryLines(result: LaunchResult, width = contentWidth()): string[] {
@@ -469,7 +471,7 @@ export function exitSummaryLines(result: LaunchResult, width = contentWidth()): 
 
 export function printExitSummary(result: LaunchResult): void {
   if (result.dryRun) return;
-  process.stdout.write(`${exitSummaryLines(result, contentWidth()).join('\n')}\n`);
+  process.stdout.write(`${withScreenMargin(exitSummaryLines(result, contentWidth()).join('\n'))}\n`);
 }
 
 // ---------------------------------------------------------------------------
@@ -483,7 +485,7 @@ export function renderError(error: { message: string; hint?: string }): string {
 }
 
 export function printError(error: { message: string; hint?: string }): void {
-  process.stderr.write(`${renderError(error)}\n`);
+  process.stderr.write(`${withScreenMargin(renderError(error))}\n`);
 }
 
 export function printSuccess(title: string, lines: string[] = []): void {
@@ -491,7 +493,7 @@ export function printSuccess(title: string, lines: string[] = []): void {
   const out: string[] = ['', `  ${t.mint('✓')}  ${t.boldText(title)}`];
   for (const line of lines) out.push(`     ${line}`);
   out.push(`  ${t.border('─'.repeat(Math.min(width - 2, 64)))}`);
-  process.stdout.write(`${out.join('\n')}\n`);
+  process.stdout.write(`${withScreenMargin(out.join('\n'))}\n`);
 }
 
 export function spinnerFrame(index: number): string {
@@ -582,7 +584,7 @@ export class ConsoleInstallerReporter {
   }
 
   private writeLine(text: string): void {
-    process.stdout.write(`\r\x1b[2K  ${text}`);
+    process.stdout.write(`\r\x1b[2K${' '.repeat(CLI_MARGIN_X + 2)}${text}`);
   }
 
   private clearLine(): void {

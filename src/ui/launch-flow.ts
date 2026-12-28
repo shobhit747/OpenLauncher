@@ -1,34 +1,99 @@
-import readline from 'node:readline';
 import { LauncherError, toLauncherError } from '../core/errors.js';
 import { getGame, loadLibrary } from '../core/library.js';
 import type { AppPaths } from '../core/paths.js';
-import { buildLaunchPlan, launchGame } from '../core/runner.js';
+import { buildLaunchPlan, launchGame, type LaunchPlan, type LaunchResult } from '../core/runner.js';
+import { formatElapsed } from '../core/util.js';
 import { makeChrome } from './screen-kit.js';
-import { printBanner, printError, printExitSummary } from './static.js';
-import type { TerminalSession } from './terminal.js';
-import { t } from './theme.js';
-import { errorScreen } from './widgets.js';
+import { makeCanvas, type Chrome, type TerminalSession } from './terminal.js';
+import { box, fit, middlePath, t } from './theme.js';
+import { errorScreen, messageScreen } from './widgets.js';
 
-/** Canonical-mode prompt used only after the TUI has been paused for a game. */
-export async function waitForEnter(promptText: string): Promise<void> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  await new Promise<void>((resolve) => {
-    let settled = false;
-    const finish = (): void => {
-      if (settled) return;
-      settled = true;
-      rl.close();
-      resolve();
-    };
-    rl.once('SIGINT', finish);
-    rl.once('close', finish);
-    rl.question(promptText, finish);
+const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+
+/** Paint the live "game running" frame without ever leaving the alternate screen. */
+function launchFrame(
+  session: TerminalSession,
+  chrome: Chrome,
+  plan: LaunchPlan,
+  startedAt: number,
+  tick: number,
+): string {
+  const canvas = makeCanvas(session);
+  const spinner = SPINNER[tick % SPINNER.length] ?? '⠋';
+  const elapsed = formatElapsed(Date.now() - startedAt);
+  const boxWidth = Math.min(canvas.width, 92);
+  const pathWidth = Math.max(20, boxWidth - 18);
+  const row = (label: string, value: string): string => `${t.muted(fit(label, 9))}${value}`;
+  const details: string[] = [
+    row('runtime', t.soft(plan.protonTag)),
+    row(
+      'prefix',
+      `${t.soft(plan.prefixName)}  ${t.faint('·')}  ${t.faint(middlePath(plan.prefixDir, Math.max(16, pathWidth - plan.prefixName.length - 3)))}`,
+    ),
+    row('exe', t.faint(middlePath(plan.exe, pathWidth))),
+  ];
+  if (plan.args.length > 0) {
+    details.push(
+      row('args', t.soft(plan.args.map((arg) => (/\s/.test(arg) ? JSON.stringify(arg) : arg)).join(' '))),
+    );
+  }
+
+  const body: string[] = [
+    `${t.mint(spinner)} ${t.boldText(`Running ${plan.game.name}`)}`,
+    t.muted('The game runs in its own window while the launcher stays active here.'),
+    '',
+    ...box({
+      width: boxWidth,
+      title: 'GAME PROCESS',
+      surface: true,
+      lines: details,
+    }),
+    '',
+    `  ${t.mint('●')} ${t.soft('Elapsed')} ${t.mintSoft(elapsed)}  ${t.faint('·')}  ${t.muted('TUI active')}  ${t.faint('·')}  ${t.muted('waiting for the game to exit')}`,
+    `  ${t.faint('Proton output is detached from this terminal so the interface stays intact.')}`,
+  ];
+
+  return canvas.compose(chrome, body, [{ key: '…', label: 'game running · the launcher returns when it exits' }]);
+}
+
+/** In-TUI result summary shown after the child process exits. */
+async function launchResultScreen(
+  session: TerminalSession,
+  chrome: Chrome,
+  result: LaunchResult,
+): Promise<void> {
+  const { plan } = result;
+  const clean = !result.signal && result.exitCode === 0;
+  const title = clean
+    ? `${plan.game.name} closed cleanly`
+    : result.signal
+      ? `${plan.game.name} stopped by ${result.signal}`
+      : `${plan.game.name} exited with code ${result.exitCode}`;
+  const exitValue = result.signal ? t.soft(result.signal) : clean ? t.soft('0') : t.red(String(result.exitCode));
+  const lines: string[] = [
+    'The launcher stayed active on the TUI while the game ran.',
+    '',
+    `${t.muted('Runtime')} ${t.soft(plan.protonTag)}  ${t.faint('·')}  ${t.muted('Prefix')} ${t.soft(plan.prefixName)}`,
+    `${t.muted('Playtime')} ${t.soft(formatElapsed(result.durationMs))}  ${t.faint('·')}  ${t.muted('Exit')} ${exitValue}`,
+  ];
+  if (plan.args.length > 0) {
+    const args = plan.args.map((arg) => (/\s/.test(arg) ? JSON.stringify(arg) : arg)).join(' ');
+    lines.push(`${t.muted('Args')} ${t.soft(args)}`);
+  }
+
+  await messageScreen(session, {
+    chrome,
+    tone: clean ? 'success' : 'warn',
+    title,
+    lines,
+    hints: [{ key: '⏎', label: 'back to launcher' }],
   });
 }
 
 /**
- * Pause the full-screen UI, print a launch banner, run the game with inherited
- * stdio, report the result, and resume the UI once the user presses Enter.
+ * Launch a game while the full-screen TUI stays active. Validation and launch
+ * errors are shown in-TUI, the running screen repaints a live elapsed clock,
+ * and the game's stdio is detached so Proton cannot corrupt the alternate screen.
  */
 export async function launchInteractive(
   session: TerminalSession,
@@ -50,36 +115,41 @@ export async function launchInteractive(
     return { ok: false };
   }
 
-  // Validate everything that can fail before handing the terminal to the game.
+  // Validate everything that can fail before starting the launch screen.
+  let plan: LaunchPlan;
   try {
-    buildLaunchPlan(paths, game, {});
+    plan = buildLaunchPlan(paths, game, {});
   } catch (error) {
     await errorScreen(session, chrome, toLauncherError(error));
     return { ok: false };
   }
 
-  session.pause();
-  let result;
+  const runChrome = makeChrome(paths, { crumb: [...crumb, 'running'] });
+  const startedAt = Date.now();
+  let tick = 0;
+  const paint = (): void => {
+    session.writeFrame(launchFrame(session, runChrome, plan, startedAt, tick));
+    tick += 1;
+  };
+
+  session.clearQueue();
+  paint();
+  const timer = setInterval(paint, 160);
+  timer.unref?.();
+
+  let result: LaunchResult;
   try {
-    const plan = buildLaunchPlan(paths, game, {});
-    printBanner(plan);
-    process.stdout.write('\n');
-    result = await launchGame(paths, game, {});
+    result = await launchGame(paths, game, { stdio: 'ignore' });
   } catch (error) {
-    process.stdout.write('\n');
-    printError(toLauncherError(error));
-    process.stdout.write('\n');
-    await waitForEnter(`${t.faint('Press')} ${t.mintSoft('Enter')} ${t.faint('to return to OpenLauncher…')}`);
-    session.resume();
+    clearInterval(timer);
     session.clearQueue();
+    await errorScreen(session, chrome, toLauncherError(error));
     return { ok: false };
+  } finally {
+    clearInterval(timer);
   }
 
-  process.stdout.write('\n');
-  printExitSummary(result);
-  process.stdout.write('\n');
-  await waitForEnter(`${t.faint('Press')} ${t.mintSoft('Enter')} ${t.faint('to return to OpenLauncher…')}`);
-  session.resume();
   session.clearQueue();
+  await launchResultScreen(session, chrome, result);
   return { ok: true, exitCode: result.exitCode };
 }

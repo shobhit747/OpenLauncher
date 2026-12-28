@@ -91,6 +91,14 @@ the game's exit code (128 + signal number when killed by a signal), updates play
 count/time in the library, records the launch in `data/logs/launches.jsonl`, and
 releases the lock.
 
+CLI launches inherit the terminal so the Proton/game console output stays visible.
+Interactive TUI launches keep the alternate screen active instead: `launchGame`
+is called with `stdio: 'ignore'`, a live in-TUI running frame repaints an elapsed
+clock until the child exits, and an in-TUI result summary replaces the old
+terminal handoff and canonical-mode Enter prompt. The TUI palette is pure black
+(xterm `16`) with blush `218`, rose `224`, and cream `230` accents, and every
+full-screen and static layout keeps a margin around the outer screen edges.
+
 ## Proton-GE installation
 
 Runtimes come from the GitHub releases API for

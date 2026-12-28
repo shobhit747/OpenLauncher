@@ -8,8 +8,9 @@ directly.
 
 - **Portable single-folder layout** — games, runtimes, prefixes, settings, logs
   and caches all live under one root directory.
-- **Interactive TUI + scriptable CLI** — a dark, minimal terminal interface with
-  `cli-color` accents, plus subcommands that work in scripts and non-TTY shells.
+- **Interactive TUI + scriptable CLI** — a pure-black, minimal terminal interface
+  with blush, rose, and cream `cli-color` accents, plus subcommands that work in
+  scripts and non-TTY shells.
 - **Proton-GE manager** — browse, download, SHA-512 verify, install, pin, and
   remove GE-Proton builds from the official GitHub releases feed.
 - **Prefix management** — one prefix per game by default, or share a prefix
@@ -66,12 +67,14 @@ Running `openlauncher` with no arguments opens the TUI on the alternate screen:
   **Proton** (install latest/specific release, set default, remove),
   **Prefixes** (create, bind, reset, delete), and **Settings** (games folder,
   system check, about).
-- Starting a game pauses the TUI, prints a launch banner and runs Proton in the
-  foreground with inherited stdio; after the game exits, its exit result is shown
-  and Enter returns to the launcher.
+- Starting a game keeps the TUI active on the alternate screen: a live running
+  view shows the runtime, prefix, executable and elapsed time while Proton's
+  stdio stays detached from the terminal. When the game exits, an in-TUI result
+  summary appears and Enter returns to the screen you launched from.
 - Confirmation prompts like deleting a prefix or removing a runtime require `y`.
-- The TUI redraws cleanly on terminal resize and restores the cursor and primary
-  screen on exit, Ctrl+C, or errors.
+- The TUI has generous margins on all four screen edges, redraws cleanly on
+  terminal resize, and restores the cursor and primary screen on exit, Ctrl+C,
+  or errors.
 
 The same screens are available directly from the CLI:
 
@@ -249,11 +252,11 @@ does not patch or redistribute Proton.
 
 - Runtime dependency: `cli-color`. Development: TypeScript, esbuild, tsx,
   postject, Node types.
-- Tests use Node's built-in test runner via `tsx` (`npm test`, 47 tests across 6
+- Tests use Node's built-in test runner via `tsx` (`npm test`, 50 tests across 7
   files) covering config/library, prefixes and locks, Proton release parsing and
   install (local HTTP server + tar fixtures), launch runner behavior with fake
-  Proton scripts, and end-to-end CLI flows.
+  Proton scripts, palette/layout rules, and end-to-end CLI flows.
 - Interactive screens are implemented with a small custom terminal toolkit
   (`src/ui/terminal.ts`, `widgets.ts`, `theme.ts`) — alternate screen, raw key
-  parsing, resize-aware full-frame rendering, and `cli-color` styling on a
-  near-black palette with soft mint, sky, peach, yellow and red accents.
+  parsing, resize-aware full-frame rendering, and `cli-color` styling on a pure
+  black canvas with blush (`218`), rose (`224`), and cream (`230`) accents.

@@ -61,7 +61,7 @@ import {
   renderSettings,
 } from './ui/static.js';
 import { TerminalSession } from './ui/terminal.js';
-import { configureColor, shortPath, t, terminalWidth } from './ui/theme.js';
+import { configureColor, shortPath, t, terminalWidth, withScreenMargin } from './ui/theme.js';
 import { multiSelect } from './ui/widgets.js';
 import { requireConfirmation } from './ui/prompt.js';
 
@@ -87,7 +87,7 @@ function isInteractive(): boolean {
 }
 
 function write(text: string): void {
-  process.stdout.write(`${text}\n`);
+  process.stdout.write(`${withScreenMargin(text)}\n`);
 }
 
 function writeJson(value: unknown): void {

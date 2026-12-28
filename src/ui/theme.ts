@@ -3,33 +3,40 @@ import os from 'node:os';
 import path from 'node:path';
 
 /**
- * OpenLauncher's palette: a near-black canvas with soft, light accents.
+ * OpenLauncher's palette: a pure black canvas with blush, rose, and cream
+ * accents taken from cli-color's xterm-256 shades 218, 224, and 230.
  * All colour output goes through cli-color's xterm()/bgXterm() formatters.
  */
 export const PALETTE = {
-  canvas: 233,
-  surface: 234,
+  canvas: 16, // #000000
+  surface: 233, // subtle charcoal panel on the black canvas
   surfaceAlt: 235,
-  highlight: 236,
-  border: 238,
-  borderBright: 240,
-  text: 255,
-  soft: 252,
-  muted: 245,
-  faint: 241,
-  mint: 121,
-  mintSoft: 115,
-  mintDeep: 79,
-  sky: 153,
-  skyDeep: 117,
-  lilac: 183,
-  peach: 223,
-  rose: 211,
-  green: 114,
-  yellow: 222,
+  highlight: 237,
+  border: 239,
+  borderBright: 244,
+  text: 230, // cream
+  soft: 224, // pale rose
+  muted: 250,
+  faint: 244,
+  mint: 218, // blush pink primary accent
+  mintSoft: 224, // pale rose secondary accent
+  mintDeep: 212,
+  sky: 218,
+  skySoft: 224,
+  skyDeep: 212,
+  lilac: 224,
+  peach: 230, // cream
+  rose: 218,
+  green: 224,
+  yellow: 230,
   red: 203,
   redSoft: 210,
 } as const;
+
+/** Minimum blank columns at the left and right edges of the TUI. */
+export const SCREEN_MARGIN_X = 2;
+/** Outer margin used by static CLI output. */
+export const CLI_MARGIN_X = 2;
 
 const fg = (code: number): ((text: string) => string) => clc.xterm(code);
 const bg = (code: number): ((text: string) => string) => clc.bgXterm(code);
@@ -43,7 +50,7 @@ export const t = {
   mintSoft: fg(PALETTE.mintSoft),
   mintDeep: fg(PALETTE.mintDeep),
   sky: fg(PALETTE.sky),
-  skySoft: fg(PALETTE.skyDeep),
+  skySoft: fg(PALETTE.skySoft),
   skyDeep: fg(PALETTE.skyDeep),
   lilac: fg(PALETTE.lilac),
   peach: fg(PALETTE.peach),
@@ -215,4 +222,20 @@ export function terminalWidth(fallback = 100): number {
 
 export function terminalHeight(fallback = 24): number {
   return Math.max(12, process.stdout.rows || fallback);
+}
+
+/** Available width for static CLI blocks, leaving breathing room at both edges. */
+export function contentColumns(max = 104): number {
+  const columns = terminalWidth(100);
+  const margin = columns >= 60 ? CLI_MARGIN_X : 0;
+  return Math.max(36, Math.min(columns - margin * 2, max));
+}
+
+/** Indent every non-empty line of a CLI block by the outer screen margin. */
+export function withScreenMargin(text: string): string {
+  const pad = ' '.repeat(CLI_MARGIN_X);
+  return text
+    .split('\n')
+    .map((line) => (line.length > 0 ? `${pad}${line}` : line))
+    .join('\n');
 }

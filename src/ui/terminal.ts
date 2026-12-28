@@ -6,6 +6,7 @@ import {
   brand,
   fit,
   hints,
+  SCREEN_MARGIN_X,
   shortPath,
   t,
   truncate,
@@ -191,25 +192,29 @@ export interface Chrome {
   runtimeReady: boolean;
 }
 
-/** Full-screen layout helper: dark canvas, header, body, footer hints. */
+/** Full-screen layout helper: pure black canvas with generous edge margins. */
 export class Canvas {
   readonly cols: number;
   readonly rows: number;
   readonly width: number;
   readonly left: number;
+  readonly marginY: number;
 
   constructor(cols: number, rows: number) {
     this.cols = Math.max(20, cols);
     this.rows = Math.max(8, rows);
-    this.width = Math.min(this.cols, 108);
-    this.left = Math.max(0, Math.floor((this.cols - this.width) / 2));
+    const marginX = this.cols >= 60 ? SCREEN_MARGIN_X : this.cols >= 40 ? 1 : 0;
+    const available = Math.max(12, this.cols - marginX * 2);
+    this.width = Math.min(available, 104);
+    this.left = Math.max(marginX, Math.floor((this.cols - this.width) / 2));
+    this.marginY = this.rows >= 18 ? 2 : this.rows >= 12 ? 1 : 0;
   }
 
   get bodyHeight(): number {
-    return Math.max(1, this.rows - 6);
+    return Math.max(1, this.rows - 6 - this.marginY * 2);
   }
 
-  /** Fill one canvas row, applying the dark background across the whole terminal. */
+  /** Fill one canvas row, applying the pure black background across the terminal. */
   line(content = ''): string {
     const inner = fit(content, this.width);
     const leftPad = ' '.repeat(this.left);
@@ -219,6 +224,7 @@ export class Canvas {
 
   compose(chrome: Chrome, body: string[], footerHints: Hint[]): string {
     const lines: string[] = [];
+    for (let i = 0; i < this.marginY; i += 1) lines.push('');
 
     const left = `${brand()} ${t.faint(`v${APP_VERSION}`)}`;
     const dot = chrome.runtimeReady ? t.mint('●') : t.peach('○');
@@ -232,15 +238,17 @@ export class Canvas {
     lines.push('');
 
     const slots = this.bodyHeight;
+    const bodyStart = lines.length;
     for (let i = 0; i < slots; i += 1) lines.push(body[i] ?? '');
     // Wide screens keep extra blank canvas rows, while shorter terminals clip gracefully.
     if (body.length > slots) {
       // Body was clipped; the last visible row signals that more content exists.
-      lines[3 + slots] = truncate(body[slots - 1] ?? '', this.width);
+      lines[bodyStart + slots - 1] = truncate(body[slots - 1] ?? '', this.width);
     }
 
     lines.push(t.border('─'.repeat(this.width)));
     lines.push(truncate(hints(footerHints), this.width));
+    for (let i = 0; i < this.marginY; i += 1) lines.push('');
     return lines.map((line) => this.line(line)).join('\r\n');
   }
 }

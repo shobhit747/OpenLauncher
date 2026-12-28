@@ -21,6 +21,12 @@ export interface LaunchOptions {
   verbose?: boolean;
   protonLog?: boolean;
   dryRun?: boolean;
+  /**
+   * How to wire the child's stdin/stdout/stderr. CLI launches inherit the
+   * terminal; the interactive TUI ignores them so Proton can never scribble
+   * over the alternate-screen interface.
+   */
+  stdio?: 'inherit' | 'ignore';
 }
 
 export interface LaunchPlan {
@@ -202,7 +208,7 @@ export async function launchGame(paths: AppPaths, game: Game, options: LaunchOpt
     const child = spawn(plan.protonPath, ['waitforexitandrun', plan.exe, ...plan.args], {
       cwd: plan.cwd,
       env: plan.env,
-      stdio: 'inherit',
+      stdio: options.stdio === 'ignore' ? 'ignore' : 'inherit',
     });
 
     type Outcome = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
