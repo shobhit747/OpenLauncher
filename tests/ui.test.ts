@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { ART_HEIGHT, ART_WIDTH, centeredWordmark, wordmarkArt, wordmarkLineWidth } from '../src/ui/art.js';
 import { Canvas, type Chrome, type MouseEvent } from '../src/ui/terminal.js';
 import {
   bgT,
@@ -31,18 +32,47 @@ function withColor(enabled: boolean, fn: () => void): void {
 }
 
 describe('theme and screen layout', () => {
-  it('uses a pure black canvas and cli-color shades 218, 224, and 230', () => {
+  it('uses a pure black canvas with a vibrant neon cli-color palette', () => {
     assert.equal(PALETTE.canvas, 16);
-    assert.equal(PALETTE.mint, 218);
-    assert.equal(PALETTE.mintSoft, 224);
-    assert.equal(PALETTE.text, 230);
+    assert.equal(PALETTE.mint, 198);
+    assert.equal(PALETTE.mintSoft, 51);
+    assert.equal(PALETTE.text, 231);
+    assert.equal(PALETTE.highlight, 24);
 
     withColor(true, () => {
-      const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.text('c')}`;
+      const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.text('c')}${bgT.highlight('d')}`;
       assert.match(sampled, /\u001b\[48;5;16m/);
-      assert.match(sampled, /\u001b\[38;5;218m/);
-      assert.match(sampled, /\u001b\[38;5;224m/);
-      assert.match(sampled, /\u001b\[38;5;230m/);
+      assert.match(sampled, /\u001b\[38;5;198m/);
+      assert.match(sampled, /\u001b\[38;5;51m/);
+      assert.match(sampled, /\u001b\[38;5;231m/);
+      assert.match(sampled, /\u001b\[48;5;24m/);
+    });
+  });
+
+  it('renders a multi-colour ASCII wordmark only when it fits', () => {
+    withColor(true, () => {
+      const art = wordmarkArt(ART_WIDTH);
+      assert.equal(art.length, ART_HEIGHT);
+      for (const line of art) {
+        assert.equal(wordmarkLineWidth(line), ART_WIDTH);
+        assert.match(line, /\u001b\[38;5;/);
+      }
+      const rendered = art.join('\n');
+      for (const shade of [51, 45, 141, 205, 198, 214, 220, 82]) {
+        assert.match(rendered, new RegExp(`\\u001b\\[38;5;${shade}m`));
+      }
+      assert.deepEqual(wordmarkArt(ART_WIDTH - 1), []);
+      const centered = centeredWordmark(ART_WIDTH + 10);
+      assert.equal(centered.length, ART_HEIGHT);
+      assert.ok(centered.every((line) => line.startsWith(' '.repeat(5))));
+      assert.ok(centered.every((line) => wordmarkLineWidth(line) === ART_WIDTH + 5));
+    });
+
+    withColor(false, () => {
+      const art = wordmarkArt(ART_WIDTH);
+      assert.ok(art.every((line) => wordmarkLineWidth(line) === ART_WIDTH));
+      assert.ok(art.join('').includes('#'));
+      assert.doesNotMatch(art.join(''), /\u001b\[/);
     });
   });
 

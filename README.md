@@ -8,9 +8,10 @@ directly.
 
 - **Portable single-folder layout** — games, runtimes, prefixes, settings, logs
   and caches all live under one root directory.
-- **Interactive TUI + scriptable CLI** — a pure-black, minimal terminal interface
-  with blush, rose, and cream `cli-color` accents that can run in its own native
-  desktop window, plus subcommands that work in scripts and non-TTY shells.
+- **Interactive TUI + scriptable CLI** — a pure-black terminal interface with
+  a vibrant neon `cli-color` palette and a gradient ASCII wordmark, able to run
+  in its own native desktop window, plus subcommands that work in scripts and
+  non-TTY shells.
 - **Proton-GE manager** — browse, download, SHA-512 verify, install, pin, and
   remove GE-Proton builds from the official GitHub releases feed.
 - **Prefix management** — one prefix per game by default, or share a prefix
@@ -301,7 +302,9 @@ does not patch or redistribute Proton.
 - Interactive screens are implemented with a small custom terminal toolkit
   (`src/ui/terminal.ts`, `widgets.ts`, `theme.ts`) — alternate screen, raw key
   parsing, resize-aware full-frame rendering, and `cli-color` styling on a pure
-  black canvas with blush (`218`), rose (`224`), and cream (`230`) accents.
+  black canvas with a neon arcade palette: hot magenta (`198`), electric cyan
+  (`51`), violet (`141`), amber (`214`), lime (`82`), gold (`220`), and a
+  five-row gradient ASCII wordmark on the home screen and root help page.
 - The native window is a small C helper (`native/window.c`) using GTK 3,
   Cairo, and Pango. It runs the same TUI in a PTY, parses its output into a cell
   grid, and forwards keyboard, mouse, wheel, and resize events back as terminal

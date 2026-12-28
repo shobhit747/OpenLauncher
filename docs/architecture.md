@@ -52,7 +52,8 @@ The root is resolved in this order:
   - `doctor.ts` — local checks for tools, GPU node, folders, runtimes.
   - `util.ts` — path expansion, argument splitting, formatting, tag comparison.
 - `src/ui/` — `cli-color` CLI renderers and a custom alternate-screen TUI:
-  - `theme.ts`, `static.ts`, `help.ts` — palette and non-interactive output.
+  - `theme.ts`, `art.ts`, `static.ts`, `help.ts` — palette, gradient ASCII
+    wordmark, and non-interactive output.
   - `terminal.ts`, `widgets.ts`, `screen-kit.ts` — raw-mode event loop, menus,
     prompts, multi-select checklists, scrolling, resize handling, and SGR mouse
     reporting filtered into wheel/click events with invisible hit regions.
@@ -104,8 +105,11 @@ Interactive TUI launches keep the alternate screen active instead: `launchGame`
 is called with `stdio: 'ignore'`, a live in-TUI running frame repaints an elapsed
 clock until the child exits, and an in-TUI result summary replaces the old
 terminal handoff and canonical-mode Enter prompt. The TUI palette is pure black
-(xterm `16`) with blush `218`, rose `224`, and cream `230` accents, and every
-full-screen and static layout keeps a margin around the outer screen edges.
+(xterm `16`) with a vibrant neon arcade palette — hot magenta `198`, electric
+cyan `51`, azure `45`, violet `141`, hot pink `205`, amber `214`, lime `82`, gold
+`220`, and white `231` — plus a five-row gradient ASCII wordmark on the home
+screen and root help page. Every full-screen and static layout keeps a margin
+around the outer screen edges.
 Mouse support uses SGR reporting (`1000` + `1006`) enabled with the alternate
 screen and disabled on leave; raw input is filtered before keypress decoding so
 keyboard handling is unchanged, while widgets expose invisible hit regions for
@@ -139,7 +143,8 @@ clear, SGR basic/256-colour attributes, UTF-8 (including wide glyphs), mouse
 mode toggles, and synchronized-update frames (`?2026h` / `?2026l`), which defer
 painting until a complete frame is available. The grid is painted with Cairo and
 Pango on a pure-black surface using the same xterm palette indices as the TUI
-(`16` canvas, `218`/`224`/`230` accents). The GTK window uses a custom pure-black
+(`16` canvas with the same neon accents: `198`, `51`, `45`, `141`, `205`,
+`214`, `82`, `220`, `231`). The GTK window uses a custom pure-black
 header bar, opens at roughly 110 × 30 cells, and resizes the PTY (`TIOCSWINSZ`)
 to match the new grid.
 

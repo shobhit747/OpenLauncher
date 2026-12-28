@@ -1,4 +1,5 @@
 import { APP_VERSION } from '../core/paths.js';
+import { centeredWordmark } from './art.js';
 import { brand, brandRight, contentColumns, fit, t, visibleLength } from './theme.js';
 
 interface HelpSection {
@@ -592,6 +593,11 @@ export function renderHelp(topic = ''): string | null {
   const isRoot = key === '';
 
   if (isRoot) {
+    const art = centeredWordmark(width);
+    if (art.length > 0) {
+      lines.push(...art);
+      lines.push('');
+    }
     const left = `${brand()} ${t.faint(`v${APP_VERSION}`)}`;
     const right = brandRight('');
     const gap = Math.max(2, width - visibleLength(left) - visibleLength(right));

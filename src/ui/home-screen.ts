@@ -16,6 +16,7 @@ import {
   type TerminalSession,
   type TermEvent,
 } from './terminal.js';
+import { centeredWordmark } from './art.js';
 import { box, fit, shortPath, t, type Hint } from './theme.js';
 import {
   computeWindow,
@@ -128,13 +129,21 @@ export async function homeScreen(
     const greeting = greetingForHour();
     const subtitle = 'Pick a game or tune your setup.';
 
-    if (canvas.width >= 90) {
+    const wide = canvas.width >= 90;
+    const art = centeredWordmark(canvas.width);
+    const baseBodyRows = wide ? 3 + menuItems.length : 3 + menuItems.length + 3;
+    if (art.length > 0 && canvas.bodyHeight >= art.length + 1 + baseBodyRows) {
+      body.push(...art);
+      body.push('');
+    }
+
+    if (wide) {
       const gap = 2;
       const leftWidth = Math.floor((canvas.width - gap) * 0.56);
       const rightWidth = canvas.width - gap - leftWidth;
       const leftLines: string[] = [t.boldText(greeting), t.muted(subtitle), ''];
       for (let index = 0; index < menuItems.length; index += 1) {
-        nextHits.push(rowRegion(canvas, `menu:${index}`, leftLines.length, 0, canvas.left + leftWidth));
+        nextHits.push(rowRegion(canvas, `menu:${index}`, body.length + leftLines.length, 0, canvas.left + leftWidth));
         leftLines.push(renderMenuRow(menuItems[index]!, index === selectedIndex, leftWidth, labelWidth));
       }
 
