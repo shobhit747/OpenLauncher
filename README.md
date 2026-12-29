@@ -1,10 +1,9 @@
 # OpenLauncher
 
 A standalone, modern CLI and full-screen terminal launcher for running Windows
-`.exe` games on Linux through **Proton-GE** — no Steam client, no Steam library,
-no Steam integration. Game files stay wherever they are; OpenLauncher tracks
-paths, manages Proton runtimes and isolated Windows prefixes, and launches games
-directly.
+`.exe` games on Linux through **Proton-GE**. Game files stay wherever they are;
+OpenLauncher tracks paths, manages Proton runtimes and isolated Windows prefixes,
+and launches games directly.
 
 - **Portable single-folder layout** — games, runtimes, prefixes, settings, logs
   and caches all live under one root directory.
@@ -261,7 +260,7 @@ openlauncher version
     ├── cache/                release cache, downloads, extracted window host
     ├── logs/                 launches.jsonl + proton logs
     ├── locks/                per-prefix launch locks
-    └── fakesteam/            standalone Steam compatibility stub path
+    └── compat/               standalone compatibility stub path
 ```
 
 Root resolution: `OPENLAUNCHER_HOME` if set, otherwise the directory containing the
@@ -274,12 +273,11 @@ installation pipeline, and source map.
 
 ## Standalone launch behavior
 
-OpenLauncher intentionally mirrors proven standalone Proton launch conventions
-without Steam:
+OpenLauncher intentionally mirrors proven standalone Proton launch conventions:
 
 - Runs `<runtime>/proton waitforexitandrun <exe> [args...]` with the working
   directory set to the game's `.exe` folder.
-- Sets `STEAM_COMPAT_CLIENT_INSTALL_PATH` to `<root>/data/fakesteam`,
+- Sets `STEAM_COMPAT_CLIENT_INSTALL_PATH` to `<root>/data/compat`,
   `STEAM_COMPAT_DATA_PATH` to the selected prefix, `STEAM_COMPAT_INSTALL_PATH` to
   the game folder, and `SteamAppId` / `SteamGameId` to `0`.
 - Defaults `WINEDEBUG=-all` and removes inherited `PROTON_LOG*` variables unless

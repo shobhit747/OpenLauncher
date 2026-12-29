@@ -17,7 +17,7 @@ export interface AppPaths {
   launchLogFile: string;
   protonLogsDir: string;
   locksDir: string;
-  fakesteamDir: string;
+  compatDir: string;
   runtimesDir: string;
   protonDir: string;
   prefixesDir: string;
@@ -44,7 +44,7 @@ export function getPaths(root: string): AppPaths {
     launchLogFile: path.join(logsDir, 'launches.jsonl'),
     protonLogsDir: path.join(logsDir, 'proton'),
     locksDir: path.join(dataDir, 'locks'),
-    fakesteamDir: path.join(dataDir, 'fakesteam'),
+    compatDir: path.join(dataDir, 'compat'),
     runtimesDir,
     protonDir: path.join(runtimesDir, 'proton'),
     prefixesDir: path.join(resolvedRoot, 'prefixes'),
@@ -60,7 +60,7 @@ export function ensureLayout(paths: AppPaths): void {
     paths.logsDir,
     paths.protonLogsDir,
     paths.locksDir,
-    paths.fakesteamDir,
+    paths.compatDir,
     paths.runtimesDir,
     paths.protonDir,
     paths.prefixesDir,

@@ -16,7 +16,7 @@ import {
   type TerminalSession,
   type TermEvent,
 } from './terminal.js';
-import { box, fit, PALETTE, paintSwatches, shortPath, t, type Hint } from './theme.js';
+import { box, PALETTE, paintSwatches, shortPath, t, visibleLength, type Hint } from './theme.js';
 import {
   computeWindow,
   hintMatchesKey,
@@ -51,6 +51,31 @@ function accentSwatches(): string {
   // Background-filled cells are exactly two cells wide and one cell tall, which
   // reads as a square in a ~1:2 terminal cell grid with zero gaps between boxes.
   return paintSwatches([PALETTE.mint, PALETTE.mintSoft, PALETTE.mintDeep, PALETTE.text], 2);
+}
+
+/** Greedily pack styled status items into lines of at most `width` visible columns. */
+function packInlineItems(items: string[], width: number): string[] {
+  const separator = t.faint('  ·  ');
+  const sepWidth = visibleLength(separator);
+  const lines: string[] = [];
+  let current = '';
+  let currentWidth = 0;
+  for (const item of items) {
+    const itemWidth = visibleLength(item);
+    if (currentWidth === 0) {
+      current = item;
+      currentWidth = itemWidth;
+    } else if (currentWidth + sepWidth + itemWidth <= width) {
+      current += separator + item;
+      currentWidth += sepWidth + itemWidth;
+    } else {
+      lines.push(current);
+      current = item;
+      currentWidth = itemWidth;
+    }
+  }
+  if (currentWidth > 0) lines.push(current);
+  return lines.length > 0 ? lines : [''];
 }
 
 export async function homeScreen(
@@ -115,7 +140,7 @@ export async function homeScreen(
   ];
   const chrome: Chrome = makeChrome(paths, {
     crumb: ['Home'],
-    tagline: 'Standalone Windows games on Linux — Proton-GE, no Steam attached.',
+    tagline: 'Standalone Windows games on Linux — Proton-GE.',
   });
 
   const activate = (): { type: 'route'; route: RootRoute } | { type: 'quit' } => {
@@ -131,77 +156,45 @@ export async function homeScreen(
   const draw = (): void => {
     const canvas: Canvas = makeCanvas(session);
     const nextHits: HitRegion[] = [];
-    const body: string[] = [];
     const greeting = greetingForHour();
     const subtitle = 'Pick a game or tune your setup.';
 
-    if (canvas.width >= 90) {
-      const gap = 2;
-      const leftWidth = Math.floor((canvas.width - gap) * 0.56);
-      const rightWidth = canvas.width - gap - leftWidth;
-      const leftLines: string[] = [`${t.boldText(greeting)}  ${accentSwatches()}`, t.muted(subtitle), ''];
-      for (let index = 0; index < menuItems.length; index += 1) {
-        nextHits.push(rowRegion(canvas, `menu:${index}`, leftLines.length, 0, canvas.left + leftWidth));
-        leftLines.push(renderMenuRow(menuItems[index]!, index === selectedIndex, leftWidth, labelWidth));
-      }
+    const protonValue = defaultRuntime
+      ? t.mintSoft(defaultRuntime)
+      : config.defaultProton
+        ? t.red(`${config.defaultProton} missing`)
+        : runtimeTags.length > 0
+          ? t.yellow('not selected')
+          : t.yellow('not installed');
+    const protonDot = defaultRuntime ? t.mint('●') : t.yellow('●');
+    const statusItems = [
+      `${protonDot} ${t.muted('Proton')} ${protonValue}`,
+      `${t.muted('Library')} ${t.soft(`${library.games.length} game${library.games.length === 1 ? '' : 's'}`)}${missing > 0 ? t.red(` · ${missing} missing`) : ''}`,
+      `${t.muted('Prefixes')} ${t.soft(String(prefixes.length))} ${t.muted('total')} ${t.faint('·')} ${t.soft(String(initialized))} ${t.muted('initialized')}`,
+      `${t.muted('Folder')} ${t.faint(shortPath(config.gamesDir))}`,
+      `${t.muted('Recent')} ${recent ? t.soft(recent.name) : t.faint('—')}`,
+    ];
+    const systemBox = box({
+      width: canvas.width,
+      title: 'SYSTEM',
+      surface: false,
+      lines: packInlineItems(statusItems, Math.max(1, canvas.width - 4)),
+    });
 
-      const valueLabelWidth = 9;
-      const statusRow = (label: string, value: string): string =>
-        `${t.muted(fit(label, valueLabelWidth))}${value}`;
-      const protonValue = defaultRuntime
-        ? t.mintSoft(defaultRuntime)
-        : config.defaultProton
-          ? t.red(`${config.defaultProton} missing`)
-          : runtimeTags.length > 0
-            ? t.yellow('not selected')
-            : t.yellow('not installed');
-      const rightBox = box({
-        width: rightWidth,
-        title: 'SYSTEM',
-        surface: false,
-        lines: [
-          statusRow('Proton', protonValue),
-          statusRow(
-            'Library',
-            `${t.soft(`${library.games.length} game${library.games.length === 1 ? '' : 's'}`)}${missing > 0 ? t.red(` · ${missing} missing`) : ''}`,
-          ),
-          statusRow(
-            'Prefixes',
-            `${t.soft(String(prefixes.length))} ${t.muted('total')} ${t.faint('·')} ${t.soft(String(initialized))} ${t.muted('initialized')}`,
-          ),
-          statusRow('Folder', t.faint(shortPath(config.gamesDir))),
-          statusRow('Recent', recent ? t.soft(recent.name) : t.faint('—')),
-        ],
-      });
-
-      const rows = Math.max(leftLines.length, rightBox.length);
-      for (let index = 0; index < rows; index += 1) {
-        const left = fit(leftLines[index] ?? '', leftWidth);
-        const right = rightBox[index] ?? ' '.repeat(rightWidth);
-        body.push(`${left}${' '.repeat(gap)}${right}`);
-      }
-    } else {
-      body.push(`${t.boldText(greeting)}  ${accentSwatches()}`, t.muted(subtitle), '');
-      for (let index = 0; index < menuItems.length; index += 1) {
-        nextHits.push(rowRegion(canvas, `menu:${index}`, body.length));
-        body.push(renderMenuRow(menuItems[index]!, index === selectedIndex, canvas.width, labelWidth));
-      }
-      body.push('');
-      const dot = defaultRuntime ? t.mint('●') : t.yellow('●');
-      const protonText = defaultRuntime
-        ? t.mintSoft(defaultRuntime)
-        : config.defaultProton
-          ? t.red(`${config.defaultProton} missing`)
-          : t.yellow(runtimeTags.length > 0 ? 'no default runtime' : 'no runtime installed');
-      body.push(
-        `  ${dot} ${protonText}  ${t.faint('·')}  ${t.soft(`${library.games.length} game${library.games.length === 1 ? '' : 's'}`)}  ${t.faint('·')}  ${t.soft(`${prefixes.length} prefix${prefixes.length === 1 ? '' : 'es'}`)}`,
-      );
-      body.push(`  ${t.faint('Folder')}  ${t.faint(shortPath(config.gamesDir))}`);
+    const content: string[] = [`${t.boldText(greeting)}  ${accentSwatches()}`, t.muted(subtitle), ''];
+    for (let index = 0; index < menuItems.length; index += 1) {
+      nextHits.push(rowRegion(canvas, `menu:${index}`, content.length));
+      content.push(renderMenuRow(menuItems[index]!, index === selectedIndex, canvas.width, labelWidth));
     }
+
+    // Anchor the compact full-width SYSTEM box to the bottom of the canvas.
+    const slack = canvas.bodyHeight - content.length - systemBox.length;
+    if (slack > 0) content.push(...Array<string>(slack).fill(''));
+    content.push(...systemBox);
 
     nextHits.push(...hintRegions(canvas, footerHints));
     hits = nextHits;
-    session.writeFrame(canvas.compose(chrome, body, footerHints));
+    session.writeFrame(canvas.compose(chrome, content, footerHints));
   };
 
   for (;;) {

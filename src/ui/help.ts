@@ -25,7 +25,7 @@ const OPTIONS_TAIL: Array<[string, string]> = [
 const SPECS: Record<string, HelpSpec> = {
   '': {
     title: 'OpenLauncher',
-    summary: 'Standalone Windows game launcher for Linux, powered by Proton-GE. No Steam required.',
+    summary: 'Standalone Windows game launcher for Linux, powered by Proton-GE.',
     usage: ['openlauncher', 'openlauncher <command> [options]', 'openlauncher <command> --help'],
     sections: [
       {

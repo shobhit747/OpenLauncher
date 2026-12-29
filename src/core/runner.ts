@@ -82,18 +82,18 @@ export function buildLaunchPlan(paths: AppPaths, game: Game, options: LaunchOpti
 
   const prefixFromOverride = Boolean(options.prefix);
   const prefix = ensurePrefixDir(paths, options.prefix ?? game.prefix);
-  fs.mkdirSync(paths.fakesteamDir, { recursive: true });
+  fs.mkdirSync(paths.compatDir, { recursive: true });
 
   const args = [...(game.args ?? []), ...(options.extraArgs ?? [])];
   const exeDir = path.dirname(game.exe);
   const cwd = exeDir;
 
   // Start from the caller's environment, then pin every compatibility path so a
-  // parent Steam session can never leak in. This is a standalone launcher.
+  // parent client session can never leak in. This is a standalone launcher.
   const env: NodeJS.ProcessEnv = { ...process.env };
   delete env.PROTON_LOG;
   delete env.PROTON_LOG_DIR;
-  env.STEAM_COMPAT_CLIENT_INSTALL_PATH = paths.fakesteamDir;
+  env.STEAM_COMPAT_CLIENT_INSTALL_PATH = paths.compatDir;
   env.STEAM_COMPAT_DATA_PATH = prefix.dir;
   env.STEAM_COMPAT_INSTALL_PATH = exeDir;
   env.SteamAppId = '0';

@@ -404,7 +404,7 @@ function scoreCandidate(exe: string, gamesDir: string, groupFolder: string | nul
 
 /**
  * Find plausible standalone game executables below a folder. Installers, redistributables,
- * crash handlers, and Steam-free leftovers are ignored. Heuristics only decide which
+ * crash handlers, and distribution-client leftovers are ignored. Heuristics only decide which
  * candidates are pre-selected; every remaining .exe is still offered to the user.
  */
 export function scanGameDir(gamesDir: string, library: Library, maxDepth = 6): ScanCandidate[] {

@@ -127,14 +127,14 @@ describe('launching games through Proton', () => {
     assert.equal(plan.exe, game.exe);
     assert.equal(plan.cwd, path.dirname(game.exe));
     assert.deepEqual(plan.args, ['--saved', '--with space']);
-    assert.equal(plan.env.STEAM_COMPAT_CLIENT_INSTALL_PATH, paths.fakesteamDir);
+    assert.equal(plan.env.STEAM_COMPAT_CLIENT_INSTALL_PATH, paths.compatDir);
     assert.equal(plan.env.STEAM_COMPAT_DATA_PATH, plan.prefixDir);
     assert.equal(plan.env.STEAM_COMPAT_INSTALL_PATH, path.dirname(game.exe));
     assert.equal(plan.env.SteamAppId, '0');
     assert.equal(plan.env.SteamGameId, '0');
     assert.equal(plan.env.WINEDEBUG, '-all');
     assert.equal(plan.env.PROTON_LOG, undefined);
-    assert.equal(fs.existsSync(paths.fakesteamDir), true);
+    assert.equal(fs.existsSync(paths.compatDir), true);
     assert.equal(plan.dryRun, false);
   });
 
@@ -156,7 +156,7 @@ describe('launching games through Proton', () => {
       '--third',
     ]);
     assert.equal(first(seen, 'PWD'), path.dirname(game.exe));
-    assert.equal(first(seen, 'STEAM_COMPAT_CLIENT_INSTALL_PATH'), paths.fakesteamDir);
+    assert.equal(first(seen, 'STEAM_COMPAT_CLIENT_INSTALL_PATH'), paths.compatDir);
     assert.equal(first(seen, 'STEAM_COMPAT_DATA_PATH'), path.join(paths.prefixesDir, 'my-game'));
     assert.equal(first(seen, 'STEAM_COMPAT_INSTALL_PATH'), path.dirname(game.exe));
     assert.equal(first(seen, 'SteamAppId'), '0');

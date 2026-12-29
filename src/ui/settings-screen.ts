@@ -241,7 +241,7 @@ export async function runSettingsScreen(session: TerminalSession, paths: AppPath
         lines: [
           'A standalone, portable launcher for Windows games on Linux.',
           'It downloads GE-Proton runtimes from GitHub, keeps one isolated prefix per game (or shared',
-          'prefixes when you choose), and launches games directly without Steam.',
+          'prefixes when you choose), and launches games directly.',
           '',
           `${t.muted('Lookup folder:')} ${shortPath(paths.defaultGamesDir)} (default)`,
           `${t.muted('Runtimes:')} runtimes/proton/<version>`,

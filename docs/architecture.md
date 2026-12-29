@@ -1,8 +1,7 @@
 # OpenLauncher architecture
 
 OpenLauncher is a single-folder, standalone launcher for Windows `.exe` games on
-Linux. It uses Proton-GE directly, never talks to Steam, and keeps all state under
-one root directory.
+Linux. It uses Proton-GE directly and keeps all state under one root directory.
 
 ## Layout
 
@@ -26,7 +25,7 @@ one root directory.
     │   ├── launches.jsonl       one JSON line per completed launch
     │   └── proton/              optional Proton debug logs
     ├── locks/                   per-prefix lock files
-    └── fakesteam/               STEAM_COMPAT_CLIENT_INSTALL_PATH target
+    └── compat/                  STEAM_COMPAT_CLIENT_INSTALL_PATH target
 ```
 
 The root is resolved in this order:
@@ -80,7 +79,7 @@ the prefix directory exists, and prepares an isolated environment:
 
 ```
 cwd = directory of the game .exe
-STEAM_COMPAT_CLIENT_INSTALL_PATH = <root>/data/fakesteam
+STEAM_COMPAT_CLIENT_INSTALL_PATH = <root>/data/compat
 STEAM_COMPAT_DATA_PATH           = <root>/prefixes/<prefix>
 STEAM_COMPAT_INSTALL_PATH        = directory of the game .exe
 SteamAppId                       = 0
