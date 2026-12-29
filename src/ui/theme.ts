@@ -1,81 +1,234 @@
-import clc from 'cli-color';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  mixHex,
+  normalizeHex,
+  parseHex,
+  sliceAnsiPrefix,
+  stripAnsi as stripAnsiCodes,
+} from '../core/color.js';
 
 /**
- * OpenLauncher's palette: a pure black canvas with blush, rose, and cream
- * accents taken from cli-color's xterm-256 shades 218, 224, and 230.
- * All colour output goes through cli-color's xterm()/bgXterm() formatters.
+ * OpenLauncher's default palette: a pure black canvas with blush, rose, and
+ * cream accents. These are the exact 24-bit equivalents of the terminal
+ * shades the launcher originally used (xterm 16, 218, 224, 230, and friends).
  */
-export const PALETTE = {
-  canvas: 16, // #000000
-  surface: 233, // subtle charcoal panel on the black canvas
-  surfaceAlt: 235,
-  highlight: 237,
-  border: 239,
-  borderBright: 244,
-  text: 230, // cream
-  soft: 224, // pale rose
-  muted: 250,
-  faint: 244,
-  mint: 218, // blush pink primary accent
-  mintSoft: 224, // pale rose secondary accent
-  mintDeep: 212,
-  sky: 218,
-  skySoft: 224,
-  skyDeep: 212,
-  lilac: 224,
-  peach: 230, // cream
-  rose: 218,
-  green: 224,
-  yellow: 230,
-  red: 203,
-  redSoft: 210,
+export const DEFAULT_PALETTE = {
+  canvas: '#000000',
+  surface: '#121212',
+  surfaceAlt: '#262626',
+  highlight: '#3a3a3a',
+  border: '#4e4e4e',
+  borderBright: '#808080',
+  text: '#ffffd7',
+  soft: '#ffd7d7',
+  muted: '#bcbcbc',
+  faint: '#808080',
+  mint: '#ffafd7',
+  mintSoft: '#ffd7d7',
+  mintDeep: '#ff87d7',
+  sky: '#ffafd7',
+  skySoft: '#ffd7d7',
+  skyDeep: '#ff87d7',
+  lilac: '#ffd7d7',
+  peach: '#ffffd7',
+  rose: '#ffafd7',
+  green: '#ffd7d7',
+  yellow: '#ffffd7',
+  red: '#ff5f5f',
+  redSoft: '#ff8787',
 } as const;
+
+export type Palette = { [K in keyof typeof DEFAULT_PALETTE]: string };
+
+/** The built-in blush accent used when no custom accent is configured. */
+export const DEFAULT_ACCENT = DEFAULT_PALETTE.mint;
+
+/** The active palette. Updated by setAccentColor(). */
+export let PALETTE: Palette = DEFAULT_PALETTE;
+
+/** Build a palette around a custom accent while keeping neutral chrome fixed. */
+export function derivePalette(accentColor: string | null): Palette {
+  if (!accentColor) return { ...DEFAULT_PALETTE };
+  const accent = normalizeHex(accentColor);
+  if (!accent) return { ...DEFAULT_PALETTE };
+
+  const soft = mixHex(accent, '#ffffff', 0.55);
+  const deep = mixHex(accent, '#000000', 0.18);
+  const text = mixHex(accent, '#ffffff', 0.8);
+
+  return {
+    ...DEFAULT_PALETTE,
+    text,
+    soft,
+    mint: accent,
+    mintSoft: soft,
+    mintDeep: deep,
+    sky: accent,
+    skySoft: soft,
+    skyDeep: deep,
+    lilac: soft,
+    peach: text,
+    rose: accent,
+    green: soft,
+    yellow: text,
+  };
+}
+
+function rgbSequence(rgb: { r: number; g: number; b: number }): string {
+  return `${rgb.r};${rgb.g};${rgb.b}`;
+}
+
+function fgSequence(hex: string): string {
+  return `\x1b[38;2;${rgbSequence(parseHex(hex))}m`;
+}
+
+function bgSequence(hex: string): string {
+  return `\x1b[48;2;${rgbSequence(parseHex(hex))}m`;
+}
+
+type PaletteKey = keyof Palette;
+type AnsiSet = Record<PaletteKey, { fg: string; bg: string }>;
+
+function buildAnsi(palette: Palette): AnsiSet {
+  const result = {} as AnsiSet;
+  for (const key of Object.keys(palette) as PaletteKey[]) {
+    const hex = palette[key];
+    result[key] = { fg: fgSequence(hex), bg: bgSequence(hex) };
+  }
+  return result;
+}
+
+let ansi = buildAnsi(PALETTE);
+let activeAccent: string | null = null;
+
+/**
+ * Switch the active accent colour. `null` restores the built-in default
+ * palette (including its cream text shades); any valid #rgb/#rrggbb value
+ * changes the accent/text family across the whole interface.
+ */
+export function setAccentColor(accentColor: string | null): string | null {
+  const normalized = accentColor ? normalizeHex(accentColor) : null;
+  activeAccent = normalized;
+  PALETTE = derivePalette(normalized);
+  ansi = buildAnsi(PALETTE);
+  if (process.env.OPENLAUNCHER_WINDOW_HOST === '1' && process.stdout.isTTY) {
+    try {
+      process.stdout.write(`\x1b]777;accent=${normalized ?? DEFAULT_ACCENT}\x07`);
+    } catch {
+      // Header colour sync is best-effort.
+    }
+  }
+  return normalized;
+}
+
+/** Configured custom accent, or null when the built-in default is active. */
+export function activeAccentColor(): string | null {
+  return activeAccent;
+}
+
+/** Effective accent hex (configured custom accent or the built-in blush). */
+export function effectiveAccentColor(): string {
+  return activeAccent ?? DEFAULT_ACCENT;
+}
 
 /** Minimum blank columns at the left and right edges of the TUI. */
 export const SCREEN_MARGIN_X = 2;
 /** Outer margin used by static CLI output. */
 export const CLI_MARGIN_X = 2;
 
-const fg = (code: number): ((text: string) => string) => clc.xterm(code);
-const bg = (code: number): ((text: string) => string) => clc.bgXterm(code);
+function fg(key: PaletteKey): (text: string) => string {
+  return (text: string): string => {
+    if (!colorEnabled()) return text;
+    return `${ansi[key].fg}${text}\x1b[39m`;
+  };
+}
+
+function bg(key: PaletteKey): (text: string) => string {
+  return (text: string): string => {
+    if (!colorEnabled()) return text;
+    return `${ansi[key].bg}${text}\x1b[49m`;
+  };
+}
+
+function boldFg(key: PaletteKey): (text: string) => string {
+  return (text: string): string => {
+    if (!colorEnabled()) return text;
+    return `\x1b[1m${ansi[key].fg}${text}\x1b[39m\x1b[22m`;
+  };
+}
+
+/** Paint text with an arbitrary #rrggbb foreground colour. */
+export function paintFg(hex: string, text: string): string {
+  if (!colorEnabled()) return text;
+  return `${fgSequence(hex)}${text}\x1b[39m`;
+}
+
+/** Paint text with an arbitrary #rrggbb background colour. */
+export function paintBg(hex: string, text: string): string {
+  if (!colorEnabled()) return text;
+  return `${bgSequence(hex)}${text}\x1b[49m`;
+}
+
+/** Paint text with explicit foreground and background #rrggbb colours. */
+export function paintCell(foreground: string, background: string, text: string): string {
+  if (!colorEnabled()) return text;
+  return `${fgSequence(foreground)}${bgSequence(background)}${text}\x1b[39m\x1b[49m`;
+}
+
+/** Re-open the canvas background after custom-coloured cells reset SGR 49. */
+export function openCanvasBackground(): string {
+  if (!colorEnabled()) return '';
+  return bgSequence(PALETTE.canvas);
+}
+
+/**
+ * Paint a contiguous row of solid colour cells. Each swatch is `width` cells
+ * wide and uses background fills (not block glyphs) so blocks touch with zero
+ * gap and each swatch is width cells by one cell tall.
+ */
+export function paintSwatches(colors: string[], width = 2): string {
+  const cellCount = Math.max(1, Math.floor(width));
+  if (!colorEnabled()) return '█'.repeat(cellCount * colors.length);
+  const cells = ' '.repeat(cellCount);
+  return `${colors.map((hex) => `${bgSequence(hex)}${cells}`).join('')}${openCanvasBackground()}`;
+}
 
 export const t = {
-  text: fg(PALETTE.text),
-  soft: fg(PALETTE.soft),
-  muted: fg(PALETTE.muted),
-  faint: fg(PALETTE.faint),
-  mint: fg(PALETTE.mint),
-  mintSoft: fg(PALETTE.mintSoft),
-  mintDeep: fg(PALETTE.mintDeep),
-  sky: fg(PALETTE.sky),
-  skySoft: fg(PALETTE.skySoft),
-  skyDeep: fg(PALETTE.skyDeep),
-  lilac: fg(PALETTE.lilac),
-  peach: fg(PALETTE.peach),
-  rose: fg(PALETTE.rose),
-  green: fg(PALETTE.green),
-  yellow: fg(PALETTE.yellow),
-  red: fg(PALETTE.red),
-  redSoft: fg(PALETTE.redSoft),
-  border: fg(PALETTE.border),
-  borderBright: fg(PALETTE.borderBright),
-  bold: (text: string): string => clc.bold(text),
-  boldMint: (text: string): string => clc.bold(clc.xterm(PALETTE.mint)(text)),
-  boldText: (text: string): string => clc.bold(clc.xterm(PALETTE.text)(text)),
-  boldSoft: (text: string): string => clc.bold(clc.xterm(PALETTE.soft)(text)),
+  text: fg('text'),
+  soft: fg('soft'),
+  muted: fg('muted'),
+  faint: fg('faint'),
+  mint: fg('mint'),
+  mintSoft: fg('mintSoft'),
+  mintDeep: fg('mintDeep'),
+  sky: fg('sky'),
+  skySoft: fg('skySoft'),
+  skyDeep: fg('skyDeep'),
+  lilac: fg('lilac'),
+  peach: fg('peach'),
+  rose: fg('rose'),
+  green: fg('green'),
+  yellow: fg('yellow'),
+  red: fg('red'),
+  redSoft: fg('redSoft'),
+  border: fg('border'),
+  borderBright: fg('borderBright'),
+  bold: (text: string): string => (colorEnabled() ? `\x1b[1m${text}\x1b[22m` : text),
+  boldMint: boldFg('mint'),
+  boldText: boldFg('text'),
+  boldSoft: boldFg('soft'),
 } as const;
 
 export const bgT = {
-  canvas: bg(PALETTE.canvas),
-  surface: bg(PALETTE.surface),
-  surfaceAlt: bg(PALETTE.surfaceAlt),
-  highlight: bg(PALETTE.highlight),
-  mint: bg(PALETTE.mint),
+  canvas: bg('canvas'),
+  surface: bg('surface'),
+  surfaceAlt: bg('surfaceAlt'),
+  highlight: bg('highlight'),
+  mint: bg('mint'),
 } as const;
 
-/** Enable/disable cli-color output globally (cli-color reads NO_COLOR at call time). */
+/** Enable/disable colour output globally (honours NO_COLOR at call time). */
 export function configureColor(enabled: boolean): void {
   if (enabled) {
     delete process.env.NO_COLOR;
@@ -89,11 +242,11 @@ export function colorEnabled(): boolean {
 }
 
 export function visibleLength(text: string): number {
-  return clc.getStrippedLength(text);
+  return stripAnsiCodes(text).length;
 }
 
 export function stripAnsi(text: string): string {
-  return clc.strip(text);
+  return stripAnsiCodes(text);
 }
 
 /** Clip styled text to a visible width, appending an ellipsis when shortened. */
@@ -101,7 +254,7 @@ export function truncate(text: string, width: number): string {
   if (width <= 0) return '';
   if (visibleLength(text) <= width) return text;
   if (width === 1) return '…';
-  return `${clc.slice(text, 0, width - 1)}…`;
+  return `${sliceAnsiPrefix(text, width - 1)}…`;
 }
 
 /** Fit styled text to an exact visible width, truncating or padding as needed. */

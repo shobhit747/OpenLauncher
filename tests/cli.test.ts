@@ -182,6 +182,45 @@ describe('OpenLauncher CLI', () => {
     assert.match(text.stdout, /Games folder/);
   });
 
+  it('sets, persists, and resets a custom accent colour', () => {
+    const initial = json<{ config: { accentColor: string | null } }>(run(['settings', '--json']));
+    assert.equal(initial.config.accentColor, null);
+
+    const set = run(['settings', 'accent', '#F84']);
+    assert.equal(set.status, 0, set.text);
+    assert.match(set.stdout, /Accent colour updated/);
+    assert.match(set.stdout, /#ff8844/);
+    assert.equal(
+      json<{ config: { accentColor: string | null } }>(run(['settings', '--json'])).config.accentColor,
+      '#ff8844',
+    );
+
+    const colored = run(['--color', 'settings'], { env: { NO_COLOR: undefined } });
+    assert.equal(colored.status, 0, colored.text);
+    assert.match(colored.stdout, /\u001b\[38;2;255;136;68m/);
+    assert.match(colored.stdout, /\u001b\[38;2;255;201;171m/);
+
+    const unchanged = run(['settings', 'color', 'ff8844']);
+    assert.equal(unchanged.status, 0, unchanged.text);
+    assert.match(unchanged.stdout, /Accent colour unchanged/);
+
+    const invalid = run(['settings', 'accent', 'nope']);
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /Invalid accent colour/);
+
+    const accentHelp = run(['settings', 'accent', '--help']);
+    assert.equal(accentHelp.status, 0, accentHelp.text);
+    assert.match(accentHelp.stdout, /settings accent/);
+
+    const reset = run(['settings', 'reset-accent']);
+    assert.equal(reset.status, 0, reset.text);
+    assert.match(reset.stdout, /Accent colour reset to default/);
+    assert.equal(
+      json<{ config: { accentColor: string | null } }>(run(['settings', 'show', '--json'])).config.accentColor,
+      null,
+    );
+  });
+
   it('adds, scans, lists, edits, and removes library games', () => {
     const gamesDir = path.join(root, 'Games');
     writeExe(path.join(gamesDir, 'Celeste', 'Celeste.exe'));

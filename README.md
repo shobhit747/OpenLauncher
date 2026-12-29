@@ -9,8 +9,9 @@ directly.
 - **Portable single-folder layout** — games, runtimes, prefixes, settings, logs
   and caches all live under one root directory.
 - **Interactive TUI + scriptable CLI** — a pure-black, minimal terminal interface
-  with blush, rose, and cream `cli-color` accents that can run in its own native
-  desktop window, plus subcommands that work in scripts and non-TTY shells.
+  with blush, rose, and cream accents by default (or a custom `#rrggbb` accent
+  and matching text family) that can run in its own native desktop window, plus
+  subcommands that work in scripts and non-TTY shells.
 - **Proton-GE manager** — browse, download, SHA-512 verify, install, pin, and
   remove GE-Proton builds from the official GitHub releases feed.
 - **Prefix management** — one prefix per game by default, or share a prefix
@@ -220,6 +221,8 @@ openlauncher prefix remove <name> [--force]
 openlauncher settings [show] [--json]
 openlauncher settings games-dir <path>
 openlauncher settings reset-games-dir
+openlauncher settings accent <#rrggbb>
+openlauncher settings reset-accent
 openlauncher doctor [--json]
 openlauncher version
 ```
@@ -227,6 +230,15 @@ openlauncher version
 - `settings games-dir` changes the lookup folder used by scans (created if
   missing); `reset-games-dir` returns to `<root>/Games`. Registered games keep
   their absolute paths, so changing the lookup folder never moves or breaks them.
+- `settings accent` stores a custom accent colour (`#rgb` or `#rrggbb`, with or
+  without `#`) in `data/config.json`. The accent and pale text family follow the
+  chosen hue while the pure-black canvas, neutral borders and surfaces, and error
+  red stay fixed. `reset-accent` restores the built-in blush palette.
+- In the interactive Settings screen, **Change accent colour…** opens a live
+  in-TUI picker: type a hex code or use the hue strip, saturation/brightness
+  grid, arrow keys (`↑↓←→` shade, `h`/`l` hue), `r` to reset, `Enter` to save,
+  and `Esc` to cancel. Every interaction is also clickable with the mouse, and
+  low-contrast colours are allowed with a visible contrast warning.
 - `doctor` checks platform, architecture, `tar`, `du`, GPU render node, games
   folder writability, Proton runtime state, library executables and prefixes.
 - Global colour flags: `--color` forces ANSI colour, `--no-color` disables it.
@@ -291,8 +303,8 @@ does not patch or redistribute Proton.
 
 ## Development notes
 
-- Runtime dependency: `cli-color`. Development: TypeScript, esbuild, tsx,
-  postject, Node types.
+- Runtime dependencies: none (the UI emits 24-bit SGR colour directly).
+  Development: TypeScript, esbuild, tsx, postject, Node types.
 - Tests use Node's built-in test runner via `tsx` (`npm test`) covering
   config/library, prefixes and locks, Proton release parsing and install (local
   HTTP server + tar fixtures), launch runner behavior with fake Proton scripts,
@@ -300,8 +312,10 @@ does not patch or redistribute Proton.
   end-to-end CLI flows.
 - Interactive screens are implemented with a small custom terminal toolkit
   (`src/ui/terminal.ts`, `widgets.ts`, `theme.ts`) — alternate screen, raw key
-  parsing, resize-aware full-frame rendering, and `cli-color` styling on a pure
-  black canvas with blush (`218`), rose (`224`), and cream (`230`) accents.
+  parsing, resize-aware full-frame rendering, and internal 24-bit SGR styling on
+  a pure black canvas with blush (`#ffafd7`), rose, and cream accents. Hex and
+  HSV helpers, contrast checks, and ANSI-aware truncation live in
+  `src/core/color.ts`; the picker is `src/ui/accent-picker.ts`.
 - The native window is a small C helper (`native/window.c`) using GTK 3,
   Cairo, and Pango. It runs the same TUI in a PTY, parses its output into a cell
   grid, and forwards keyboard, mouse, wheel, and resize events back as terminal

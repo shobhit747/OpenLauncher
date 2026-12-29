@@ -83,6 +83,8 @@ describe('window host', () => {
         '{',
         '  printf "HOME=%s\\n" "$OPENLAUNCHER_HOME"',
         '  printf "NO_COLOR=%s\\n" "${NO_COLOR-__unset__}"',
+        '  printf "ACCENT=%s\\n" "$OPENLAUNCHER_ACCENT"',
+        '  printf "HOST=%s\\n" "$OPENLAUNCHER_WINDOW_HOST"',
         '  printf "TITLE=%s\\n" "$2"',
         '  printf "SEP=%s\\n" "$3"',
         '  printf "CHILD=%s\\n" "$4"',
@@ -95,6 +97,7 @@ describe('window host', () => {
     const result = await launchInWindow(paths, {
       helperPath: helper,
       color: true,
+      accentColor: '#FF8844',
       timeoutMs: 5000,
       env: { ...process.env, OPENLAUNCHER_HOME: '/wrong-root', NO_COLOR: '1' },
     });
@@ -105,6 +108,8 @@ describe('window host', () => {
     const capture = fs.readFileSync(path.join(paths.root, 'helper-capture.txt'), 'utf8');
     assert.match(capture, new RegExp(`^HOME=${paths.root.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}$`, 'm'));
     assert.match(capture, /^NO_COLOR=__unset__$/m);
+    assert.match(capture, /^ACCENT=#ff8844$/m);
+    assert.match(capture, /^HOST=1$/m);
     assert.match(capture, /^TITLE=OpenLauncher$/m);
     assert.match(capture, /^SEP=--$/m);
     assert.match(capture, new RegExp(`^CHILD=${process.execPath.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}$`, 'm'));

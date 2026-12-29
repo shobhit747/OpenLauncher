@@ -51,8 +51,12 @@ The root is resolved in this order:
   - `runner.ts` — launch plan, environment, spawning, stats, exit codes.
   - `doctor.ts` — local checks for tools, GPU node, folders, runtimes.
   - `util.ts` — path expansion, argument splitting, formatting, tag comparison.
-- `src/ui/` — `cli-color` CLI renderers and a custom alternate-screen TUI:
-  - `theme.ts`, `static.ts`, `help.ts` — palette and non-interactive output.
+- `src/ui/` — ANSI/truecolour CLI renderers and a custom alternate-screen TUI:
+  - `theme.ts`, `static.ts`, `help.ts` — palette, 24-bit SGR formatting, and
+    non-interactive output.
+  - `accent-picker.ts` — live in-TUI hex/HSV picker with a hue strip,
+    saturation/brightness grid, typeable hex field, clickable regions, and
+    low-contrast warning.
   - `terminal.ts`, `widgets.ts`, `screen-kit.ts` — raw-mode event loop, menus,
     prompts, multi-select checklists, scrolling, resize handling, and SGR mouse
     reporting filtered into wheel/click events with invisible hit regions.
@@ -62,8 +66,9 @@ The root is resolved in this order:
   - `window-host.ts` — graphical-session detection, helper lookup/extraction,
     detached helper launch with a `READY` handshake, and fallback results.
 - `native/window.c` — the GTK 3 + Cairo + Pango window host: a small terminal
-  emulator (cell grid, SGR palette, sync frames, mouse modes), renderer, input
-  translator, and PTY child lifecycle.
+  emulator (cell grid, SGR basic/256-colour/truecolour attributes, sync frames,
+  mouse modes), renderer, input translator, header accent sync, and PTY child
+  lifecycle.
 - `scripts/build.mjs` — compile the window host → esbuild bundle → Node SEA blob
   with the helper embedded as an asset → `postject` injection into a copy of
   portable Node at `./openlauncher`.
@@ -104,8 +109,12 @@ Interactive TUI launches keep the alternate screen active instead: `launchGame`
 is called with `stdio: 'ignore'`, a live in-TUI running frame repaints an elapsed
 clock until the child exits, and an in-TUI result summary replaces the old
 terminal handoff and canonical-mode Enter prompt. The TUI palette is pure black
-(xterm `16`) with blush `218`, rose `224`, and cream `230` accents, and every
-full-screen and static layout keeps a margin around the outer screen edges.
+(`#000000`) with blush `#ffafd7`, rose `#ffd7d7`, and cream `#ffffd7` accents by
+default, emitted as 24-bit SGR colours. A custom accent stored in
+`data/config.json` (`accentColor`) drives `derivePalette()`: the accent and pale
+text family are mixed from the chosen hue while the canvas, neutral grays,
+surfaces, borders, and error red remain fixed. Every full-screen and static
+layout keeps a margin around the outer screen edges.
 Mouse support uses SGR reporting (`1000` + `1006`) enabled with the alternate
 screen and disabled on leave; raw input is filtered before keypress decoding so
 keyboard handling is unchanged, while widgets expose invisible hit regions for
@@ -126,8 +135,11 @@ When launched with no command, OpenLauncher chooses its interactive mode:
 The host (`src/ui/window-host.ts`) locates the helper (`OPENLAUNCHER_WINDOW_HELPER`,
 then the embedded `openlauncher-window` SEA asset extracted to
 `data/cache/window-host/<digest>/`, then `build/openlauncher-window` in source
-checkouts), spawns it detached with `OPENLAUNCHER_HOME` and the resolved
-`NO_COLOR` setting, and waits up to 15 seconds for `READY` on stdout. The helper
+checkouts), spawns it detached with `OPENLAUNCHER_HOME`, `OPENLAUNCHER_ACCENT` (the
+configured accent or the blush default), and the resolved `NO_COLOR` setting,
+and waits up to 15 seconds for `READY` on stdout. The child also emits an
+`OSC 777;accent=<hex>` sequence when the accent changes, which the helper uses
+to repaint its header diamond live while the picker previews colours. The helper
 re-executes OpenLauncher with `--tui`: SEA binaries run `process.execPath --tui`,
 while source runs reuse the current Node loader arguments and entry point. It
 sets `TERM=xterm-256color` and turns off `OPOST` in the PTY child so the TUI's
@@ -135,11 +147,12 @@ sets `TERM=xterm-256color` and turns off `OPOST` in the PTY child so the TUI's
 
 Inside the helper, `forkpty` runs the TUI as a child process. PTY output is fed
 to a compact terminal emulator that understands cursor positioning, erase and
-clear, SGR basic/256-colour attributes, UTF-8 (including wide glyphs), mouse
-mode toggles, and synchronized-update frames (`?2026h` / `?2026l`), which defer
-painting until a complete frame is available. The grid is painted with Cairo and
-Pango on a pure-black surface using the same xterm palette indices as the TUI
-(`16` canvas, `218`/`224`/`230` accents). The GTK window uses a custom pure-black
+clear, SGR basic/256-colour/24-bit truecolour attributes, UTF-8 (including wide
+glyphs), mouse mode toggles, the accent OSC sequence, and synchronized-update
+frames (`?2026h` / `?2026l`), which defer painting until a complete frame is
+available. The grid is painted with Cairo and Pango on a pure-black surface
+using the same 24-bit colours as the TUI, with a fallback xterm-256 palette for
+children that emit indexed colours. The GTK window uses a custom pure-black
 header bar, opens at roughly 110 × 30 cells, and resizes the PTY (`TIOCSWINSZ`)
 to match the new grid.
 

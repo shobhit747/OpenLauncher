@@ -35,7 +35,7 @@ const SPECS: Record<string, HelpSpec> = {
           ['games ...', 'Library: list, add, scan, edit, remove'],
           ['proton ...', 'Runtimes: list, available, install, default, remove'],
           ['prefix ...', 'Prefixes: list, create, bind, reset, remove'],
-          ['settings ...', 'Show settings or change the game lookup folder'],
+          ['settings ...', 'Show settings, change the game lookup folder, or pick an accent'],
           ['doctor', 'Check the system for common blockers'],
           ['help [command]', 'Show help for a command or subcommand'],
           ['version', 'Print the OpenLauncher version'],
@@ -447,15 +447,23 @@ const SPECS: Record<string, HelpSpec> = {
 
   settings: {
     title: 'settings',
-    summary: 'Show launcher settings, or change the folder that OpenLauncher scans for games.',
-    usage: ['openlauncher settings [show]', 'openlauncher settings games-dir <path>', 'openlauncher settings reset-games-dir'],
+    summary: 'Show launcher settings, change the game lookup folder, or pick an accent colour.',
+    usage: [
+      'openlauncher settings [show]',
+      'openlauncher settings games-dir <path>',
+      'openlauncher settings reset-games-dir',
+      'openlauncher settings accent <#rrggbb>',
+      'openlauncher settings reset-accent',
+    ],
     sections: [
       {
         heading: 'Subcommands',
         rows: [
-          ['show', 'Print paths, default Proton, and library summary (default)'],
+          ['show', 'Print paths, accent, default Proton, and library summary (default)'],
           ['games-dir <path>', 'Change the game lookup folder (created if missing)'],
           ['reset-games-dir', 'Point the lookup folder back to <root>/Games'],
+          ['accent <#rrggbb>', 'Set the accent and text colour family (also accepts #rgb)'],
+          ['reset-accent', 'Restore the built-in blush accent and cream text'],
         ],
       },
       {
@@ -464,10 +472,19 @@ const SPECS: Record<string, HelpSpec> = {
           'Games are always looked up from the configured folder when scanning. Registered',
           'games keep their absolute .exe paths, so changing the lookup folder never breaks or',
           'moves existing library entries.',
+          '',
+          'In the interactive Settings screen, Change accent colour opens a live picker with',
+          'a hue strip, a saturation/brightness grid, and a typeable hex field. The chosen',
+          'colour changes the accent and pale text family; the black canvas, neutral borders,',
+          'and error red stay fixed. Poor contrast on black is allowed but warned about.',
         ],
       },
     ],
-    examples: ['openlauncher settings games-dir /mnt/games', 'openlauncher settings show --json'],
+    examples: [
+      'openlauncher settings games-dir /mnt/games',
+      'openlauncher settings accent "#ff8c42"',
+      'openlauncher settings show --json',
+    ],
   },
 
   'settings show': {
@@ -498,6 +515,39 @@ const SPECS: Record<string, HelpSpec> = {
       {
         heading: 'Notes',
         paragraphs: ['Registered games keep their absolute .exe paths. Only future scans use the reset folder.'],
+      },
+    ],
+  },
+
+  'settings accent': {
+    title: 'settings accent',
+    summary: 'Set a custom accent colour that changes the accent and pale text family.',
+    usage: ['openlauncher settings accent <hex>'],
+    sections: [
+      {
+        heading: 'Arguments',
+        rows: [['hex', '3 or 6 hex digits, with or without a leading # (for example #ff8c42 or #f84).']],
+      },
+      {
+        heading: 'Notes',
+        paragraphs: [
+          'The chosen value is stored in data/config.json as accentColor. The pure-black',
+          'canvas, neutral borders and surfaces, and error red remain fixed. Very dark or',
+          'low-contrast accents are accepted; the interactive picker warns about contrast.',
+        ],
+      },
+    ],
+    examples: ['openlauncher settings accent "#ff8c42"', 'openlauncher settings accent f84'],
+  },
+
+  'settings reset-accent': {
+    title: 'settings reset-accent',
+    summary: 'Restore the built-in blush accent and cream text palette.',
+    usage: ['openlauncher settings reset-accent'],
+    sections: [
+      {
+        heading: 'Notes',
+        paragraphs: ['Clears accentColor in data/config.json back to null (the default palette).'],
       },
     ],
   },
@@ -557,6 +607,12 @@ export function normalizeHelpKey(topic: string): string {
 
   if (first === 'settings' && (secondRaw === 'reset' || secondRaw === 'reset-games-dir' || secondRaw === 'default')) {
     return 'settings reset-games-dir';
+  }
+  if (first === 'settings' && (secondRaw === 'color' || secondRaw === 'colour')) {
+    return 'settings accent';
+  }
+  if (first === 'settings' && (secondRaw === 'reset-color' || secondRaw === 'reset-colour')) {
+    return 'settings reset-accent';
   }
   return `${first} ${second}`;
 }

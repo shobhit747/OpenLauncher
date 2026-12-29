@@ -33,17 +33,63 @@
 #define MIN_ROWS 12
 #define PAD_X 16
 #define PAD_Y 14
-#define DEFAULT_COLOR 256
 #define CONT_CP 0xFFFFFFFFu
+#define DEFAULT_ACCENT_RGB 0xffafd7u
 
 /* ------------------------------------------------------------------------- */
 /* Cell grid                                                                 */
 /* ------------------------------------------------------------------------- */
 
 typedef struct {
+  uint8_t mode; /* 0 = default, 1 = xterm-256 index, 2 = 24-bit RGB */
+  uint8_t r;
+  uint8_t g;
+  uint8_t b;
+  uint16_t index;
+} TermColor;
+
+static TermColor color_default(void) {
+  TermColor c = {0, 0, 0, 0, 0};
+  return c;
+}
+
+static TermColor color_index(uint16_t index) {
+  TermColor c = {1, 0, 0, 0, index};
+  return c;
+}
+
+static TermColor color_rgb(uint8_t r, uint8_t g, uint8_t b) {
+  TermColor c = {2, r, g, b, 0};
+  return c;
+}
+
+static gboolean color_equal(TermColor a, TermColor b) {
+  if (a.mode != b.mode) return FALSE;
+  if (a.mode == 2) return a.r == b.r && a.g == b.g && a.b == b.b;
+  if (a.mode == 1) return a.index == b.index;
+  return TRUE;
+}
+
+static int parse_hex_rgb(const char *hex, uint32_t *rgb) {
+  if (hex == NULL || hex[0] != '#' || strlen(hex) != 7) return 0;
+  uint32_t value = 0;
+  for (int i = 1; i < 7; i++) {
+    char ch = hex[i];
+    uint32_t digit;
+    if (ch >= '0' && ch <= '9') digit = (uint32_t)(ch - '0');
+    else if (ch >= 'a' && ch <= 'f') digit = (uint32_t)(ch - 'a' + 10);
+    else if (ch >= 'A' && ch <= 'F') digit = (uint32_t)(ch - 'A' + 10);
+    else return 0;
+    value = (value << 4) | digit;
+  }
+  *rgb = value;
+  return 1;
+}
+
+typedef struct {
   uint32_t cp; /* 0 = blank, CONT_CP = second half of a wide glyph */
-  uint16_t fg; /* xterm-256 index, or DEFAULT_COLOR */
-  uint16_t bg;
+  TermColor fg;
+  TermColor bg;
   uint8_t bold;
   uint8_t width;
 } Cell;
@@ -54,9 +100,9 @@ typedef struct {
   Cell *cells;
 } Grid;
 
-static void cell_blank(Cell *cell, uint16_t bg) {
+static void cell_blank(Cell *cell, TermColor bg) {
   cell->cp = 0;
-  cell->fg = DEFAULT_COLOR;
+  cell->fg = color_default();
   cell->bg = bg;
   cell->bold = 0;
   cell->width = 0;
@@ -66,7 +112,7 @@ static void grid_init(Grid *grid, int cols, int rows) {
   grid->cols = cols;
   grid->rows = rows;
   grid->cells = g_new0(Cell, (gsize)cols * (gsize)rows);
-  for (int i = 0; i < cols * rows; i++) cell_blank(&grid->cells[i], DEFAULT_COLOR);
+  for (int i = 0; i < cols * rows; i++) cell_blank(&grid->cells[i], color_default());
 }
 
 static void grid_free(Grid *grid) {
@@ -80,7 +126,7 @@ static Cell *grid_at(Grid *grid, int x, int y) {
   return &grid->cells[(gsize)y * (gsize)grid->cols + (gsize)x];
 }
 
-static void grid_clear(Grid *grid, uint16_t bg) {
+static void grid_clear(Grid *grid, TermColor bg) {
   for (int i = 0; i < grid->cols * grid->rows; i++) cell_blank(&grid->cells[i], bg);
 }
 
@@ -114,7 +160,7 @@ static void grid_scroll_up(Grid *grid, int lines) {
             sizeof(Cell) * (size_t)(grid->rows - lines) * (size_t)grid->cols);
   }
   for (int y = grid->rows - lines; y < grid->rows; y++) {
-    for (int x = 0; x < grid->cols; x++) cell_blank(grid_at(grid, x, y), DEFAULT_COLOR);
+    for (int x = 0; x < grid->cols; x++) cell_blank(grid_at(grid, x, y), color_default());
   }
 }
 
@@ -162,8 +208,8 @@ typedef struct {
   int cursor_y;
   int saved_x;
   int saved_y;
-  uint16_t fg;
-  uint16_t bg;
+  TermColor fg;
+  TermColor bg;
   int bold;
   int sync_active;
   int need_present;
@@ -172,11 +218,15 @@ typedef struct {
   ParserState state;
   char csi[256];
   int csi_len;
+  char osc[128];
+  int osc_len;
+  uint8_t accent_rgb[3];
+  int accent_dirty;
   uint32_t utf8_cp;
   int utf8_need;
 } Terminal;
 
-static void terminal_clear_line(Terminal *term, int y, int from, int to, uint16_t bg) {
+static void terminal_clear_line(Terminal *term, int y, int from, int to, TermColor bg) {
   if (y < 0 || y >= term->rows) return;
   if (from < 0) from = 0;
   if (to > term->cols) to = term->cols;
@@ -253,9 +303,29 @@ static void terminal_put_codepoint(Terminal *term, uint32_t cp) {
 }
 
 static void terminal_reset_attrs(Terminal *term) {
-  term->fg = DEFAULT_COLOR;
-  term->bg = DEFAULT_COLOR;
+  term->fg = color_default();
+  term->bg = color_default();
   term->bold = 0;
+}
+
+static void terminal_set_accent_hex(Terminal *term, const char *hex) {
+  uint32_t rgb = 0;
+  if (!parse_hex_rgb(hex, &rgb)) return;
+  uint8_t r = (uint8_t)((rgb >> 16) & 0xff);
+  uint8_t g = (uint8_t)((rgb >> 8) & 0xff);
+  uint8_t b = (uint8_t)(rgb & 0xff);
+  if (term->accent_rgb[0] == r && term->accent_rgb[1] == g && term->accent_rgb[2] == b) return;
+  term->accent_rgb[0] = r;
+  term->accent_rgb[1] = g;
+  term->accent_rgb[2] = b;
+  term->accent_dirty = 1;
+}
+
+static void terminal_osc_dispatch(Terminal *term, const char *payload) {
+  static const char prefix[] = "777;accent=";
+  size_t prefix_len = sizeof(prefix) - 1;
+  if (strncmp(payload, prefix, prefix_len) != 0) return;
+  terminal_set_accent_hex(term, payload + prefix_len);
 }
 
 static void terminal_init(Terminal *term, int cols, int rows) {
@@ -266,6 +336,10 @@ static void terminal_init(Terminal *term, int cols, int rows) {
   grid_init(&term->display, cols, rows);
   terminal_reset_attrs(term);
   term->state = STATE_GROUND;
+  term->accent_rgb[0] = (uint8_t)((DEFAULT_ACCENT_RGB >> 16) & 0xff);
+  term->accent_rgb[1] = (uint8_t)((DEFAULT_ACCENT_RGB >> 8) & 0xff);
+  term->accent_rgb[2] = (uint8_t)(DEFAULT_ACCENT_RGB & 0xff);
+  term->accent_dirty = 0;
 }
 
 static void terminal_free(Terminal *term) {
@@ -345,6 +419,8 @@ static void terminal_esc_byte(Terminal *term, uint8_t byte) {
       term->state = STATE_CSI;
       return;
     case ']':
+      term->osc_len = 0;
+      term->osc[0] = '\0';
       term->state = STATE_OSC;
       return;
     case 'P':
@@ -374,7 +450,7 @@ static void terminal_esc_byte(Terminal *term, uint8_t byte) {
       terminal_linefeed(term);
       break;
     case 'c':
-      grid_clear(&term->grid, DEFAULT_COLOR);
+      grid_clear(&term->grid, color_default());
       terminal_reset_attrs(term);
       term->cursor_x = 0;
       term->cursor_y = 0;
@@ -434,11 +510,24 @@ static void terminal_feed(Terminal *term, const uint8_t *data, size_t len) {
         }
         break;
       case STATE_OSC:
-        if (byte == 0x07) term->state = STATE_GROUND;
-        else if (byte == 0x1b) term->state = STATE_OSC_ESC;
+        if (byte == 0x07) {
+          term->osc[term->osc_len] = '\0';
+          terminal_osc_dispatch(term, term->osc);
+          term->state = STATE_GROUND;
+        } else if (byte == 0x1b) {
+          term->state = STATE_OSC_ESC;
+        } else if (term->osc_len < (int)sizeof(term->osc) - 1) {
+          term->osc[term->osc_len++] = (char)byte;
+        }
         break;
       case STATE_OSC_ESC:
-        term->state = (byte == '\\') ? STATE_GROUND : STATE_OSC;
+        if (byte == '\\') {
+          term->osc[term->osc_len] = '\0';
+          terminal_osc_dispatch(term, term->osc);
+          term->state = STATE_GROUND;
+        } else {
+          term->state = STATE_OSC;
+        }
         break;
       case STATE_CHARSET:
         term->state = STATE_GROUND;
@@ -512,29 +601,31 @@ static void terminal_apply_sgr(Terminal *term, const int *params, int count) {
         term->bold = 0;
         break;
       case 30: case 31: case 32: case 33: case 34: case 35: case 36: case 37:
-        term->fg = (uint16_t)(code - 30);
+        term->fg = color_index((uint16_t)(code - 30));
         break;
       case 39:
-        term->fg = DEFAULT_COLOR;
+        term->fg = color_default();
         break;
       case 40: case 41: case 42: case 43: case 44: case 45: case 46: case 47:
-        term->bg = (uint16_t)(code - 40);
+        term->bg = color_index((uint16_t)(code - 40));
         break;
       case 49:
-        term->bg = DEFAULT_COLOR;
+        term->bg = color_default();
         break;
       case 90: case 91: case 92: case 93: case 94: case 95: case 96: case 97:
-        term->fg = (uint16_t)(code - 90 + 8);
+        term->fg = color_index((uint16_t)(code - 90 + 8));
         break;
       case 100: case 101: case 102: case 103: case 104: case 105: case 106: case 107:
-        term->bg = (uint16_t)(code - 100 + 8);
+        term->bg = color_index((uint16_t)(code - 100 + 8));
         break;
       case 38:
         if (i + 2 < count && params[i + 1] == 5) {
-          term->fg = clamp_color_index(params[i + 2]);
+          term->fg = color_index(clamp_color_index(params[i + 2]));
           i += 2;
         } else if (i + 4 < count && params[i + 1] == 2) {
-          /* Truecolour is not needed by the TUI; consume r,g,b safely. */
+          term->fg = color_rgb((uint8_t)clamp_color_index(params[i + 2]),
+                               (uint8_t)clamp_color_index(params[i + 3]),
+                               (uint8_t)clamp_color_index(params[i + 4]));
           i += 4;
         } else {
           i = count;
@@ -542,9 +633,12 @@ static void terminal_apply_sgr(Terminal *term, const int *params, int count) {
         break;
       case 48:
         if (i + 2 < count && params[i + 1] == 5) {
-          term->bg = clamp_color_index(params[i + 2]);
+          term->bg = color_index(clamp_color_index(params[i + 2]));
           i += 2;
         } else if (i + 4 < count && params[i + 1] == 2) {
+          term->bg = color_rgb((uint8_t)clamp_color_index(params[i + 2]),
+                               (uint8_t)clamp_color_index(params[i + 3]),
+                               (uint8_t)clamp_color_index(params[i + 4]));
           i += 4;
         } else {
           i = count;
@@ -572,7 +666,7 @@ static void terminal_csi_dispatch(Terminal *term, char final, const char *params
         term->mouse_1006 = enable ? 1 : 0;
       } else if (mode == 1049 || mode == 1047 || mode == 47) {
         if (enable) {
-          grid_clear(&term->grid, DEFAULT_COLOR);
+          grid_clear(&term->grid, color_default());
           term->cursor_x = 0;
           term->cursor_y = 0;
           term->saved_x = 0;
@@ -701,6 +795,7 @@ typedef struct {
   GtkWidget *window;
   GtkWidget *area;
   GtkWidget *header;
+  GtkWidget *brand;
   PangoLayout *layout;
   PangoFontDescription *font_normal;
   PangoFontDescription *font_bold;
@@ -735,14 +830,7 @@ static void xterm_rgb(uint16_t index, gboolean foreground, double *r, double *g,
   };
   static const double levels[6] = {0.0, 95.0 / 255.0, 135.0 / 255.0, 175.0 / 255.0, 215.0 / 255.0, 1.0};
 
-  if (index == DEFAULT_COLOR) {
-    if (foreground) {
-      *r = 0.84; *g = 0.84; *b = 0.84;
-    } else {
-      *r = 0.0; *g = 0.0; *b = 0.0;
-    }
-    return;
-  }
+  (void)foreground;
   if (index < 16) {
     *r = base[index][0]; *g = base[index][1]; *b = base[index][2];
     return;
@@ -758,9 +846,27 @@ static void xterm_rgb(uint16_t index, gboolean foreground, double *r, double *g,
   *r = gray; *g = gray; *b = gray;
 }
 
-static void set_xterm_color(cairo_t *cr, uint16_t index, gboolean foreground) {
+static void resolve_color(TermColor color, gboolean foreground, double *r, double *g, double *b) {
+  if (color.mode == 2) {
+    *r = (double)color.r / 255.0;
+    *g = (double)color.g / 255.0;
+    *b = (double)color.b / 255.0;
+    return;
+  }
+  if (color.mode == 1) {
+    xterm_rgb(color.index, foreground, r, g, b);
+    return;
+  }
+  if (foreground) {
+    *r = 0.84; *g = 0.84; *b = 0.84;
+  } else {
+    *r = 0.0; *g = 0.0; *b = 0.0;
+  }
+}
+
+static void set_term_color(cairo_t *cr, TermColor color, gboolean foreground) {
   double r, g, b;
-  xterm_rgb(index, foreground, &r, &g, &b);
+  resolve_color(color, foreground, &r, &g, &b);
   cairo_set_source_rgb(cr, r, g, b);
 }
 
@@ -774,20 +880,20 @@ static void grid_origin(App *app, int widget_width, int widget_height, int *ox, 
 }
 
 static void draw_layout(App *app, cairo_t *cr, int col, int row, int origin_x, int origin_y,
-                        uint16_t fg, gboolean bold, int text_len) {
+                        TermColor fg, gboolean bold, int text_len) {
   PangoLayout *layout = app->layout;
   pango_layout_set_font_description(layout, bold ? app->font_bold : app->font_normal);
   (void)text_len;
   int baseline_units = pango_layout_get_baseline(layout);
   double baseline_y = (double)(origin_y + row * app->cell_h + app->baseline_offset);
   double layout_y = baseline_y - (double)baseline_units / (double)PANGO_SCALE;
-  set_xterm_color(cr, fg, TRUE);
+  set_term_color(cr, fg, TRUE);
   cairo_move_to(cr, (double)(origin_x + col * app->cell_w), layout_y);
   pango_cairo_show_layout(cr, layout);
 }
 
 static void draw_single_glyph(App *app, cairo_t *cr, uint32_t cp, int col, int row,
-                              int origin_x, int origin_y, uint16_t fg, gboolean bold) {
+                              int origin_x, int origin_y, TermColor fg, gboolean bold) {
   char text[8];
   int len = g_unichar_to_utf8((gunichar)cp, text);
   text[len] = '\0';
@@ -796,7 +902,7 @@ static void draw_single_glyph(App *app, cairo_t *cr, uint32_t cp, int col, int r
 }
 
 static void draw_ascii_run(App *app, cairo_t *cr, int start_col, int end_col, int row,
-                           int origin_x, int origin_y, uint16_t fg, gboolean bold) {
+                           int origin_x, int origin_y, TermColor fg, gboolean bold) {
   char text[520];
   int len = 0;
   for (int x = start_col; x < end_col && len < (int)sizeof(text) - 1; x++) {
@@ -834,11 +940,11 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     /* Background runs */
     int x = 0;
     while (x < grid->cols) {
-      uint16_t bg = grid_at(grid, x, row)->bg;
+      TermColor bg = grid_at(grid, x, row)->bg;
       int start = x;
-      while (x < grid->cols && grid_at(grid, x, row)->bg == bg) x++;
+      while (x < grid->cols && color_equal(grid_at(grid, x, row)->bg, bg)) x++;
       double r, g, b;
-      xterm_rgb(bg, FALSE, &r, &g, &b);
+      resolve_color(bg, FALSE, &r, &g, &b);
       if (r > 0.0 || g > 0.0 || b > 0.0) {
         cairo_set_source_rgb(cr, r, g, b);
         cairo_rectangle(cr, origin_x + start * app->cell_w, y0,
@@ -856,14 +962,14 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
         continue;
       }
       if (cell->cp >= 0x21 && cell->cp <= 0x7e && cell->width == 1) {
-        uint16_t fg = cell->fg;
+        TermColor fg = cell->fg;
         gboolean bold = cell->bold != 0;
         int start = x;
         x++;
         while (x < grid->cols) {
           Cell *next = grid_at(grid, x, row);
           if (next->cp < 0x21 || next->cp > 0x7e || next->width != 1 ||
-              next->fg != fg || (next->bold != 0) != bold) {
+              !color_equal(next->fg, fg) || (next->bold != 0) != bold) {
             break;
           }
           x++;
@@ -1244,6 +1350,15 @@ static gboolean on_pty_ready(GIOChannel *source, GIOCondition condition, gpointe
 
   if (got_any) {
     app->got_pty_data = 1;
+    if (app->term.accent_dirty && app->brand != NULL) {
+      uint8_t *accent = app->term.accent_rgb;
+      char markup[128];
+      snprintf(markup, sizeof(markup),
+               "<span foreground=\"#%02x%02x%02x\">\xe2\x97\x86</span>  OpenLauncher",
+               accent[0], accent[1], accent[2]);
+      gtk_label_set_markup(GTK_LABEL(app->brand), markup);
+      app->term.accent_dirty = 0;
+    }
     if (app->term.need_present) {
       grid_copy(&app->term.display, &app->term.grid);
       app->term.need_present = 0;
@@ -1468,12 +1583,18 @@ static void create_window(App *app, const char *title) {
   gtk_style_context_add_class(gtk_widget_get_style_context(app->header),
                               "openlauncher-headerbar");
 
-  GtkWidget *brand = gtk_label_new(NULL);
-  gtk_label_set_markup(GTK_LABEL(brand),
-                       "<span foreground=\"#ffafd7\">\xe2\x97\x86</span>  OpenLauncher");
-  gtk_style_context_add_class(gtk_widget_get_style_context(brand), "openlauncher-brand");
-  gtk_widget_set_margin_start(brand, 6);
-  gtk_header_bar_pack_start(GTK_HEADER_BAR(app->header), brand);
+  app->brand = gtk_label_new(NULL);
+  gtk_style_context_add_class(gtk_widget_get_style_context(app->brand), "openlauncher-brand");
+  gtk_widget_set_margin_start(app->brand, 6);
+  gtk_header_bar_pack_start(GTK_HEADER_BAR(app->header), app->brand);
+  {
+    uint8_t *accent = app->term.accent_rgb;
+    char markup[128];
+    snprintf(markup, sizeof(markup),
+             "<span foreground=\"#%02x%02x%02x\">\xe2\x97\x86</span>  OpenLauncher",
+             accent[0], accent[1], accent[2]);
+    gtk_label_set_markup(GTK_LABEL(app->brand), markup);
+  }
 
   GtkWidget *close_button = make_title_button(app, "\xc3\x97", "Close",
                                               G_CALLBACK(on_close_clicked));
@@ -1556,8 +1677,15 @@ static int run_window(const char *title, char **child_argv) {
   App *app = g_new0(App, 1);
   app->master_fd = -1;
 
-  create_window(app, title);
   terminal_init(&app->term, DEFAULT_COLS, DEFAULT_ROWS);
+  {
+    const char *accent_env = g_getenv("OPENLAUNCHER_ACCENT");
+    if (accent_env != NULL) {
+      terminal_set_accent_hex(&app->term, accent_env);
+      app->term.accent_dirty = 0;
+    }
+  }
+  create_window(app, title);
   if (spawn_child(app, child_argv) != 0) {
     gtk_widget_destroy(app->window);
     app->window = NULL;
@@ -1627,14 +1755,14 @@ static int run_self_test(void) {
   SELFTEST_CHECK(grid_at(&term.grid, 0, 0)->cp == 'h', "plain text starts at origin");
   SELFTEST_CHECK(grid_at(&term.grid, 4, 0)->cp == 'o', "plain text advances");
   SELFTEST_CHECK(grid_at(&term.grid, 5, 0)->cp == 0, "no stray cell after text");
-  SELFTEST_CHECK(grid_at(&term.grid, 0, 0)->fg == DEFAULT_COLOR, "default foreground");
+  SELFTEST_CHECK(color_equal(grid_at(&term.grid, 0, 0)->fg, color_default()), "default foreground");
   SELFTEST_CHECK(term.need_present == 1, "unframed output requests a present");
 
   terminal_feed(&term, (const uint8_t *)"\x1b[0m\x1b[38;5;218m\x1b[1mA\x1b[0mB", strlen("\x1b[0m\x1b[38;5;218m\x1b[1mA\x1b[0mB"));
   const Cell *a = grid_at(&term.grid, 5, 0);
   const Cell *b = grid_at(&term.grid, 6, 0);
-  SELFTEST_CHECK(a->cp == 'A' && a->fg == 218 && a->bold == 1, "SGR colour and bold");
-  SELFTEST_CHECK(b->cp == 'B' && b->fg == DEFAULT_COLOR && b->bold == 0, "SGR reset");
+  SELFTEST_CHECK(a->cp == 'A' && color_equal(a->fg, color_index(218)) && a->bold == 1, "SGR colour and bold");
+  SELFTEST_CHECK(b->cp == 'B' && color_equal(b->fg, color_default()) && b->bold == 0, "SGR reset");
 
   /* Escape sequence split across two writes. */
   terminal_feed(&term, (const uint8_t *)"\x1b", strlen("\x1b"));
@@ -1656,9 +1784,26 @@ static int run_self_test(void) {
   SELFTEST_CHECK(term.need_present == 0, "sync frame defers painting");
   terminal_feed(&term, (const uint8_t *)"\x1b[?2026l", strlen("\x1b[?2026l"));
   SELFTEST_CHECK(term.sync_active == 0 && term.need_present == 1, "sync frame presents");
-  SELFTEST_CHECK(grid_at(&term.grid, 0, 0)->cp == 'x' && grid_at(&term.grid, 0, 0)->bg == 16,
+  SELFTEST_CHECK(grid_at(&term.grid, 0, 0)->cp == 'x' &&
+                     color_equal(grid_at(&term.grid, 0, 0)->bg, color_index(16)),
                  "background colour");
   SELFTEST_CHECK(grid_at(&term.grid, 1, 0)->cp == 'y', "frame content");
+
+  /* 24-bit truecolour foreground and background. */
+  terminal_feed(&term, (const uint8_t *)"\x1b[0m\x1b[38;2;255;140;66m\x1b[48;2;18;18;18mT", strlen("\x1b[0m\x1b[38;2;255;140;66m\x1b[48;2;18;18;18mT"));
+  const Cell *tc = grid_at(&term.grid, 2, 0);
+  SELFTEST_CHECK(tc->cp == 'T' && tc->fg.mode == 2 && tc->fg.r == 255 && tc->fg.g == 140 &&
+                     tc->fg.b == 66,
+                 "truecolour foreground");
+  SELFTEST_CHECK(tc->bg.mode == 2 && tc->bg.r == 18 && tc->bg.g == 18 && tc->bg.b == 18,
+                 "truecolour background");
+
+  /* OSC accent updates the native header colour and flags a repaint. */
+  terminal_feed(&term, (const uint8_t *)"\x1b]777;accent=#12ab34\x07", strlen("\x1b]777;accent=#12ab34\x07"));
+  SELFTEST_CHECK(term.accent_dirty == 1 && term.accent_rgb[0] == 0x12 &&
+                     term.accent_rgb[1] == 0xab && term.accent_rgb[2] == 0x34,
+                 "OSC accent colour");
+  term.accent_dirty = 0;
 
   /* Mouse reporting modes. */
   SELFTEST_CHECK(!term.mouse_1000 && !term.mouse_1006, "mouse modes start off");
@@ -1669,7 +1814,7 @@ static int run_self_test(void) {
 
   /* Reset foreground/background and clear screen. */
   terminal_feed(&term, (const uint8_t *)"\x1b[38;5;230m\x1b[48;5;233m\x1b[39m\x1b[49m", strlen("\x1b[38;5;230m\x1b[48;5;233m\x1b[39m\x1b[49m"));
-  SELFTEST_CHECK(term.fg == DEFAULT_COLOR && term.bg == DEFAULT_COLOR, "SGR defaults restored");
+  SELFTEST_CHECK(color_equal(term.fg, color_default()) && color_equal(term.bg, color_default()), "SGR defaults restored");
   terminal_feed(&term, (const uint8_t *)"\x1b[2J", strlen("\x1b[2J"));
   SELFTEST_CHECK(grid_at(&term.grid, 0, 0)->cp == 0, "erase display clears the grid");
 
@@ -1684,7 +1829,7 @@ static int run_self_test(void) {
   terminal_feed(&term, (const uint8_t *)"\x1b[2J\x1b[Hrow\x1b[49m\r\r\n\x1b[48;5;16mnext", strlen("\x1b[2J\x1b[Hrow\x1b[49m\r\r\n\x1b[48;5;16mnext"));
   SELFTEST_CHECK(grid_at(&term.grid, 0, 0)->cp == 'r' && grid_at(&term.grid, 0, 1)->cp == 'n',
                  "CRLF moves to the next row");
-  SELFTEST_CHECK(term.cursor_y == 1 && grid_at(&term.grid, 0, 1)->bg == 16, "row background");
+  SELFTEST_CHECK(term.cursor_y == 1 && color_equal(grid_at(&term.grid, 0, 1)->bg, color_index(16)), "row background");
 
   terminal_free(&term);
   printf("openlauncher-window self-test: ok\n");

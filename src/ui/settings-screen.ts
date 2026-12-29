@@ -1,12 +1,19 @@
-import { loadConfig, resetGamesDir, setGamesDir } from '../core/config.js';
+import {
+  loadConfig,
+  resetAccentColor,
+  resetGamesDir,
+  setAccentColorSetting,
+  setGamesDir,
+} from '../core/config.js';
 import { doctorHasFailures, doctorSummary, runDoctor, type DoctorCheck } from '../core/doctor.js';
 import { toLauncherError } from '../core/errors.js';
 import { gameFileExists, loadLibrary } from '../core/library.js';
 import { APP_VERSION, type AppPaths } from '../core/paths.js';
 import { listPrefixes } from '../core/prefixes.js';
+import { pickAccentColor } from './accent-picker.js';
 import { makeChrome } from './screen-kit.js';
 import { makeCanvas, type TerminalSession } from './terminal.js';
-import { fit, shortPath, t, truncate } from './theme.js';
+import { DEFAULT_ACCENT, fit, setAccentColor, shortPath, t, truncate } from './theme.js';
 import {
   confirmPrompt,
   inputPrompt,
@@ -45,6 +52,7 @@ export async function runSettingsScreen(session: TerminalSession, paths: AppPath
 
   for (;;) {
     const config = loadConfig(paths);
+    setAccentColor(config.accentColor);
     const library = loadLibrary(paths);
     const prefixes = listPrefixes(paths, library, false);
     const initialized = prefixes.filter((prefix) => prefix.initialized).length;
@@ -60,6 +68,12 @@ export async function runSettingsScreen(session: TerminalSession, paths: AppPath
         `${t.mintSoft(shortPath(config.gamesDir))}${isDefaultDir ? t.faint('  (default)') : t.faint('  (custom)')}`,
       ),
       row('Default Proton', config.defaultProton ? t.soft(config.defaultProton) : t.yellow('not selected')),
+      row(
+        'Accent colour',
+        config.accentColor
+          ? `${t.mint('■')} ${t.soft(config.accentColor)}`
+          : `${t.mint('■')} ${t.soft(DEFAULT_ACCENT)}${t.faint('  (default)')}`,
+      ),
       row(
         'Library',
         `${t.soft(`${library.games.length} game${library.games.length === 1 ? '' : 's'}`)}${missing > 0 ? t.red(`  ·  ${missing} missing .exe`) : ''}`,
@@ -81,6 +95,18 @@ export async function runSettingsScreen(session: TerminalSession, paths: AppPath
         disabled: isDefaultDir,
       },
       { value: 'sep', label: '', separator: true },
+      {
+        value: 'accent',
+        label: 'Change accent colour…',
+        hint: config.accentColor ? `Currently ${config.accentColor}` : 'Blush default; opens the live colour picker',
+      },
+      {
+        value: 'reset-accent',
+        label: 'Reset accent colour',
+        hint: `Back to the built-in blush palette (${DEFAULT_ACCENT})`,
+        disabled: config.accentColor === null,
+      },
+      { value: 'sep2', label: '', separator: true },
       { value: 'doctor', label: 'System check', hint: 'Verify tools, folders, GPU access, and runtimes' },
       { value: 'about', label: 'About OpenLauncher', hint: `Version ${APP_VERSION}` },
       { value: 'back', label: 'Back', hint: 'Return to the home screen' },
@@ -142,6 +168,53 @@ export async function runSettingsScreen(session: TerminalSession, paths: AppPath
       try {
         const next = resetGamesDir(paths, config);
         notice = { kind: 'success', text: `Games folder reset to ${next.gamesDir}.` };
+      } catch (error) {
+        notice = { kind: 'error', text: toLauncherError(error).message };
+      }
+      continue;
+    }
+
+    if (outcome.value === 'accent') {
+      setAccentColor(config.accentColor);
+      const picked = await pickAccentColor(session, {
+        chrome: makeChrome(paths, { crumb: ['Settings', 'Accent colour'] }),
+        initialColor: config.accentColor ?? DEFAULT_ACCENT,
+        originalAccent: config.accentColor,
+      });
+      if (picked.type === 'back') {
+        setAccentColor(config.accentColor);
+        continue;
+      }
+      try {
+        const result = setAccentColorSetting(paths, config, picked.color);
+        setAccentColor(result.config.accentColor);
+        if (!result.changed) {
+          notice = {
+            kind: 'info',
+            text: result.config.accentColor
+              ? `Accent colour is already ${result.config.accentColor}.`
+              : 'Accent colour is already the built-in default.',
+          };
+        } else {
+          notice = {
+            kind: 'success',
+            text: result.config.accentColor
+              ? `Accent colour set to ${result.config.accentColor}.`
+              : 'Accent colour reset to the built-in default.',
+          };
+        }
+      } catch (error) {
+        setAccentColor(config.accentColor);
+        notice = { kind: 'error', text: toLauncherError(error).message };
+      }
+      continue;
+    }
+
+    if (outcome.value === 'reset-accent') {
+      try {
+        const next = resetAccentColor(paths, config);
+        setAccentColor(next.accentColor);
+        notice = { kind: 'success', text: 'Accent colour reset to the built-in default.' };
       } catch (error) {
         notice = { kind: 'error', text: toLauncherError(error).message };
       }

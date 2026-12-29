@@ -3,7 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { loadConfig, resetGamesDir, setGamesDir } from '../src/core/config.js';
+import {
+  loadConfig,
+  resetAccentColor,
+  resetGamesDir,
+  setAccentColorSetting,
+  setGamesDir,
+} from '../src/core/config.js';
 import { LauncherError } from '../src/core/errors.js';
 import {
   addGame,
@@ -44,6 +50,7 @@ describe('config and lookup folder', () => {
     assert.equal(config.gamesDir, paths.defaultGamesDir);
     assert.equal(config.gamesDir, path.join(root, 'Games'));
     assert.equal(config.defaultProton, null);
+    assert.equal(config.accentColor, null);
     assert.equal(fs.existsSync(paths.configFile), true);
   });
 
@@ -63,6 +70,29 @@ describe('config and lookup folder', () => {
     const reset = resetGamesDir(paths, same.config);
     assert.equal(reset.gamesDir, paths.defaultGamesDir);
     assert.equal(fs.existsSync(paths.defaultGamesDir), true);
+  });
+
+  it('persists, normalizes, and resets the accent colour', () => {
+    const config = loadConfig(paths);
+    const initial = setAccentColorSetting(paths, config, null);
+    assert.equal(initial.changed, false);
+    assert.equal(initial.config.accentColor, null);
+
+    const set = setAccentColorSetting(paths, config, '#F84');
+    assert.equal(set.changed, true);
+    assert.equal(set.previous, null);
+    assert.equal(set.config.accentColor, '#ff8844');
+    assert.equal(loadConfig(paths).accentColor, '#ff8844');
+
+    const same = setAccentColorSetting(paths, set.config, '#ff8844');
+    assert.equal(same.changed, false);
+
+    const reset = resetAccentColor(paths, set.config);
+    assert.equal(reset.accentColor, null);
+    assert.equal(loadConfig(paths).accentColor, null);
+
+    assert.throws(() => setAccentColorSetting(paths, loadConfig(paths), 'not-a-color'), LauncherError);
+    assert.equal(loadConfig(paths).accentColor, null);
   });
 
   it('expands ~ and relative paths, and rejects file paths', () => {

@@ -1,6 +1,12 @@
 import path from 'node:path';
 import { flagBool, flagList, flagString, hasFlag, parseArgs } from './args.js';
-import { loadConfig, resetGamesDir, setGamesDir } from './core/config.js';
+import {
+  loadConfig,
+  resetAccentColor,
+  resetGamesDir,
+  setAccentColorSetting,
+  setGamesDir,
+} from './core/config.js';
 import { doctorHasFailures, doctorSummary, runDoctor } from './core/doctor.js';
 import { LauncherError, toLauncherError } from './core/errors.js';
 import {
@@ -62,7 +68,14 @@ import {
   renderSettings,
 } from './ui/static.js';
 import { TerminalSession } from './ui/terminal.js';
-import { configureColor, shortPath, t, terminalWidth, withScreenMargin } from './ui/theme.js';
+import {
+  configureColor,
+  setAccentColor,
+  shortPath,
+  t,
+  terminalWidth,
+  withScreenMargin,
+} from './ui/theme.js';
 import { multiSelect } from './ui/widgets.js';
 import { requireConfirmation } from './ui/prompt.js';
 
@@ -93,6 +106,15 @@ function write(text: string): void {
 
 function writeJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+/** Load the configured accent colour and apply it to the UI palette. */
+function applyConfigAccent(paths: AppPaths): void {
+  try {
+    setAccentColor(loadConfig(paths).accentColor);
+  } catch {
+    setAccentColor(null);
+  }
 }
 
 type UiMode = 'auto' | 'window' | 'tui';
@@ -156,7 +178,7 @@ function resolveUiMode(flags: UiFlags, env: NodeJS.ProcessEnv): { mode: UiMode; 
 
 /**
  * Pull global colour flags out of argv (stopping at "--" so game arguments are
- * untouched) and configure cli-color before anything is rendered.
+ * untouched) and configure ANSI colour output before anything is rendered.
  */
 function prepareColor(argv: string[]): { argv: string[]; explicit: boolean | null } {
   const rest: string[] = [];
@@ -874,6 +896,40 @@ function cmdSettingsResetGamesDir(paths: AppPaths, tokens: string[]): number {
   return 0;
 }
 
+function describeAccent(color: string | null): string {
+  return color ?? 'built-in default (#ffafd7)';
+}
+
+function cmdSettingsSetAccent(paths: AppPaths, tokens: string[]): number {
+  if (tokens[0] === '--help' || tokens[0] === '-h') return showHelp('settings accent');
+  const parsed = parseArgs(tokens, { command: 'settings accent' });
+  if (parsed.help) return showHelp('settings accent');
+  const target = singlePositional(parsed.positionals, 'hex colour', 'settings accent');
+  const config = loadConfig(paths);
+  const result = setAccentColorSetting(paths, config, target);
+  setAccentColor(result.config.accentColor);
+  printSuccess(result.changed ? 'Accent colour updated' : 'Accent colour unchanged', [
+    `${t.muted('previous')}  ${t.faint(describeAccent(result.previous))}`,
+    `${t.muted('now')}       ${t.soft(describeAccent(result.config.accentColor))}`,
+  ]);
+  return 0;
+}
+
+function cmdSettingsResetAccent(paths: AppPaths, tokens: string[]): number {
+  const parsed = parseArgs(tokens, { command: 'settings reset-accent' });
+  if (parsed.help) return showHelp('settings reset-accent');
+  requireNoPositionals(parsed.positionals, 'settings reset-accent');
+  const config = loadConfig(paths);
+  const previous = config.accentColor;
+  const next = resetAccentColor(paths, config);
+  setAccentColor(next.accentColor);
+  printSuccess('Accent colour reset to default', [
+    `${t.muted('previous')}  ${t.faint(describeAccent(previous))}`,
+    `${t.muted('now')}       ${t.soft(describeAccent(next.accentColor))}`,
+  ]);
+  return 0;
+}
+
 async function cmdSettings(paths: AppPaths, tokens: string[]): Promise<number> {
   if (tokens.length === 0) {
     if (isInteractive()) return runInteractive(paths, { startRoute: 'settings' });
@@ -887,13 +943,19 @@ async function cmdSettings(paths: AppPaths, tokens: string[]): Promise<number> {
   if (first === 'reset-games-dir' || first === 'reset' || first === 'default') {
     return cmdSettingsResetGamesDir(paths, rest);
   }
+  if (first === 'accent' || first === 'colour' || first === 'color') {
+    return cmdSettingsSetAccent(paths, rest);
+  }
+  if (first === 'reset-accent' || first === 'reset-colour' || first === 'reset-color') {
+    return cmdSettingsResetAccent(paths, rest);
+  }
   if (first.startsWith('-')) {
     const parsed = parseArgs(tokens, { booleans: ['json'], command: 'settings show' });
     if (parsed.help) return showHelp('settings');
     return cmdSettingsShow(paths, tokens);
   }
   throw new LauncherError(`Unknown settings subcommand "${first}".`, {
-    hint: 'Available: show, games-dir <path>, reset-games-dir. Run "openlauncher settings --help".',
+    hint: 'Available: show, games-dir <path>, reset-games-dir, accent <hex>, reset-accent. Run "openlauncher settings --help".',
   });
 }
 
@@ -934,7 +996,13 @@ function cmdHelp(tokens: string[]): number {
 async function runLauncherEntry(paths: AppPaths, ui: UiContext): Promise<number> {
   const tryWindow = ui.mode === 'window' || (ui.mode === 'auto' && graphicalSessionAvailable());
   if (tryWindow) {
-    const result = await launchInWindow(paths, { color: ui.windowColor });
+    let accentColor: string | null = null;
+    try {
+      accentColor = loadConfig(paths).accentColor;
+    } catch {
+      accentColor = null;
+    }
+    const result = await launchInWindow(paths, { color: ui.windowColor, accentColor });
     if (result.started) return 0;
 
     if (ui.mode === 'window') {
@@ -966,6 +1034,7 @@ async function runLauncherEntry(paths: AppPaths, ui: UiContext): Promise<number>
 async function dispatch(argv: string[], ui: UiContext): Promise<number> {
   if (argv.length === 0) {
     const paths = getPaths(detectRoot());
+    applyConfigAccent(paths);
     return runLauncherEntry(paths, ui);
   }
 
@@ -993,6 +1062,7 @@ async function dispatch(argv: string[], ui: UiContext): Promise<number> {
 
   // Everything below works with the launcher's data root.
   const paths = getPaths(detectRoot());
+  applyConfigAccent(paths);
 
   if (command === 'play') return cmdPlay(paths, tokens);
   if (command === 'games') return cmdGames(paths, tokens);

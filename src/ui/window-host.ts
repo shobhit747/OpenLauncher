@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizeHex } from '../core/color.js';
 import { LauncherError } from '../core/errors.js';
 import { APP_NAME, isSeaRuntime, type AppPaths } from '../core/paths.js';
 
@@ -19,6 +20,8 @@ export interface WindowHostLaunchOptions {
   env?: NodeJS.ProcessEnv;
   /** Whether the child TUI should render colours (defaults to true). */
   color?: boolean;
+  /** Accent colour to paint in the native window header (#rrggbb or null default). */
+  accentColor?: string | null;
   /** How long to wait for the helper's READY handshake. */
   timeoutMs?: number;
   /** Explicit helper executable, primarily for tests and development. */
@@ -201,6 +204,8 @@ export function launchInWindow(
 
   const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
   env.OPENLAUNCHER_HOME = paths.root;
+  env.OPENLAUNCHER_WINDOW_HOST = '1';
+  env.OPENLAUNCHER_ACCENT = normalizeHex(options.accentColor ?? '') ?? '#ffafd7';
   if (options.color === false) env.NO_COLOR = '1';
   else delete env.NO_COLOR;
 

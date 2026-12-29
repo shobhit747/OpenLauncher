@@ -4,8 +4,12 @@ import { Canvas, type Chrome, type MouseEvent } from '../src/ui/terminal.js';
 import {
   bgT,
   configureColor,
+  DEFAULT_PALETTE,
+  derivePalette,
   PALETTE,
+  paintSwatches,
   SCREEN_MARGIN_X,
+  setAccentColor,
   t,
   withScreenMargin,
 } from '../src/ui/theme.js';
@@ -31,18 +35,61 @@ function withColor(enabled: boolean, fn: () => void): void {
 }
 
 describe('theme and screen layout', () => {
-  it('uses a pure black canvas and cli-color shades 218, 224, and 230', () => {
-    assert.equal(PALETTE.canvas, 16);
-    assert.equal(PALETTE.mint, 218);
-    assert.equal(PALETTE.mintSoft, 224);
-    assert.equal(PALETTE.text, 230);
+  it('uses a pure black canvas and the built-in blush palette', () => {
+    assert.equal(PALETTE.canvas, '#000000');
+    assert.equal(PALETTE.mint, '#ffafd7');
+    assert.equal(PALETTE.mintSoft, '#ffd7d7');
+    assert.equal(PALETTE.text, '#ffffd7');
 
     withColor(true, () => {
-      const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.text('c')}`;
-      assert.match(sampled, /\u001b\[48;5;16m/);
-      assert.match(sampled, /\u001b\[38;5;218m/);
-      assert.match(sampled, /\u001b\[38;5;224m/);
-      assert.match(sampled, /\u001b\[38;5;230m/);
+      setAccentColor(null);
+      try {
+        const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.text('c')}`;
+        assert.match(sampled, /\u001b\[48;2;0;0;0m/);
+        assert.match(sampled, /\u001b\[38;2;255;175;215m/);
+        assert.match(sampled, /\u001b\[38;2;255;215;215m/);
+        assert.match(sampled, /\u001b\[38;2;255;255;215m/);
+      } finally {
+        setAccentColor(null);
+      }
+    });
+  });
+
+  it('changes the accent and text family while keeping neutral chrome fixed', () => {
+    withColor(true, () => {
+      try {
+        const normalized = setAccentColor('#FF8C42');
+        assert.equal(normalized, '#ff8c42');
+        const palette = derivePalette('#ff8c42');
+        assert.equal(palette.canvas, '#000000');
+        assert.equal(palette.surface, DEFAULT_PALETTE.surface);
+        assert.equal(palette.border, DEFAULT_PALETTE.border);
+        assert.equal(palette.red, DEFAULT_PALETTE.red);
+        assert.equal(palette.mint, '#ff8c42');
+        assert.equal(palette.rose, '#ff8c42');
+        assert.equal(palette.text, palette.peach);
+        assert.notEqual(palette.text, DEFAULT_PALETTE.text);
+
+        assert.match(t.mint('a'), /\u001b\[38;2;255;140;66m/);
+        assert.match(t.text('a'), /\u001b\[38;2;\d+;\d+;\d+m/);
+        assert.match(bgT.canvas('x'), /\u001b\[48;2;0;0;0m/);
+
+        setAccentColor(null);
+        assert.equal(PALETTE.mint, '#ffafd7');
+        assert.equal(PALETTE.text, '#ffffd7');
+      } finally {
+        setAccentColor(null);
+      }
+    });
+  });
+
+  it('paints contiguous background-cell swatches without gaps', () => {
+    withColor(true, () => {
+      const swatches = paintSwatches(['#ff0000', '#00ff00'], 2);
+      assert.equal(
+        swatches,
+        '\u001b[48;2;255;0;0m  \u001b[48;2;0;255;0m  \u001b[48;2;0;0;0m',
+      );
     });
   });
 

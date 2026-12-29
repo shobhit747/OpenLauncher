@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizeHex } from './color.js';
 import { LauncherError } from './errors.js';
 import { ensureLayout, type AppPaths } from './paths.js';
 import { cleanInputPath, writeJsonAtomic } from './util.js';
@@ -10,6 +11,8 @@ export interface Config {
   gamesDir: string;
   /** Installed GE-Proton tag used when a game has no runtime override. */
   defaultProton: string | null;
+  /** Custom accent colour (#rrggbb), or null for the built-in blush palette. */
+  accentColor: string | null;
 }
 
 export function defaultConfig(paths: AppPaths): Config {
@@ -17,6 +20,7 @@ export function defaultConfig(paths: AppPaths): Config {
     version: 1,
     gamesDir: paths.defaultGamesDir,
     defaultProton: null,
+    accentColor: null,
   };
 }
 
@@ -47,8 +51,12 @@ export function loadConfig(paths: AppPaths): Config {
   const gamesDir = path.resolve(expandConfigPath(gamesDirRaw, paths.root));
   const defaultProton =
     typeof record.defaultProton === 'string' && record.defaultProton.trim() ? record.defaultProton.trim() : null;
+  const accentColor =
+    typeof record.accentColor === 'string' && record.accentColor.trim()
+      ? normalizeHex(record.accentColor)
+      : null;
 
-  return { version: 1, gamesDir, defaultProton };
+  return { version: 1, gamesDir, defaultProton, accentColor };
 }
 
 function expandConfigPath(value: string, root: string): string {
@@ -62,6 +70,7 @@ export function saveConfig(paths: AppPaths, config: Config): void {
     version: 1,
     gamesDir: config.gamesDir,
     defaultProton: config.defaultProton,
+    accentColor: config.accentColor,
   } satisfies Config);
 }
 
@@ -123,4 +132,38 @@ export function ensureGamesDir(config: Config, paths: AppPaths): string {
   const dir = config.gamesDir || paths.defaultGamesDir;
   fs.mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+export interface SetAccentResult {
+  config: Config;
+  previous: string | null;
+  changed: boolean;
+}
+
+/** Set or clear (null) the custom accent colour stored in config.json. */
+export function setAccentColorSetting(
+  paths: AppPaths,
+  config: Config,
+  input: string | null,
+): SetAccentResult {
+  const previous = config.accentColor;
+  let target: string | null = null;
+  if (input !== null && input.trim() !== '') {
+    const normalized = normalizeHex(input);
+    if (!normalized) {
+      throw new LauncherError(`Invalid accent colour "${input}".`, {
+        hint: 'Use a hex colour such as #ff8c42 or #f84 (3 or 6 hex digits).',
+      });
+    }
+    target = normalized;
+  }
+  const next: Config = { ...config, accentColor: target };
+  saveConfig(paths, next);
+  return { config: next, previous, changed: previous !== target };
+}
+
+export function resetAccentColor(paths: AppPaths, config: Config): Config {
+  const next: Config = { ...config, accentColor: null };
+  saveConfig(paths, next);
+  return next;
 }

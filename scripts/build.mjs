@@ -117,12 +117,25 @@ async function main() {
   if (blob.status !== 0) throw new Error(`Node SEA blob generation failed (exit ${blob.status ?? 'signal'}).`);
 
   console.log('Preparing executable...');
-  fs.copyFileSync(process.execPath, outputPath);
-  fs.chmodSync(outputPath, 0o755);
-  // Inject into the fresh copy; previous builds are overwritten by the copy above.
-  await inject(outputPath, 'NODE_SEA_BLOB', fs.readFileSync(seaBlobPath), {
-    sentinelFuse: SEA_FUSE,
-  });
+  // Build into a sibling temp file and rename so a running OpenLauncher binary
+  // never blocks the build with ETXTBSY and readers see an atomic swap.
+  const tempOutputPath = `${outputPath}.tmp-${process.pid}`;
+  try {
+    fs.copyFileSync(process.execPath, tempOutputPath);
+    fs.chmodSync(tempOutputPath, 0o755);
+    // Inject into the fresh copy; previous builds are replaced by the rename below.
+    await inject(tempOutputPath, 'NODE_SEA_BLOB', fs.readFileSync(seaBlobPath), {
+      sentinelFuse: SEA_FUSE,
+    });
+    fs.renameSync(tempOutputPath, outputPath);
+  } catch (error) {
+    try {
+      fs.rmSync(tempOutputPath, { force: true });
+    } catch {
+      // Ignore cleanup failures and surface the original build error.
+    }
+    throw error;
+  }
 
   const bundleKiB = Math.round(fs.statSync(bundlePath).size / 1024);
   const helperKiB = Math.round(fs.statSync(windowHelper).size / 1024);

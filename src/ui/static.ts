@@ -17,6 +17,7 @@ import {
 import {
   box,
   brand,
+  DEFAULT_ACCENT,
   brandRight,
   CLI_MARGIN_X,
   contentColumns,
@@ -371,6 +372,12 @@ export function renderSettings(
       config.defaultProton ? t.soft(config.defaultProton) : t.yellow('not selected'),
     ),
     row(
+      'Accent colour',
+      config.accentColor
+        ? `${t.mint('■')} ${t.soft(config.accentColor)}`
+        : `${t.mint('■')} ${t.soft(DEFAULT_ACCENT)}${t.faint('  (default)')}`,
+    ),
+    row(
       'Library',
       `${t.soft(String(library.games.length))} game${library.games.length === 1 ? '' : 's'}${missing ? t.red(` · ${missing} missing`) : ''}`,
     ),
@@ -384,6 +391,8 @@ export function renderSettings(
   lines.push('');
   lines.push(`  ${t.muted('Change folder:')} ${t.mint('openlauncher settings games-dir <path>')}`);
   lines.push(`  ${t.muted('Reset folder:')}  ${t.mint('openlauncher settings reset-games-dir')}`);
+  lines.push(`  ${t.muted('Change accent:')} ${t.mint('openlauncher settings accent <#rrggbb>')}`);
+  lines.push(`  ${t.muted('Reset accent:')}  ${t.mint('openlauncher settings reset-accent')}`);
   return lines.join('\n');
 }
 

@@ -16,7 +16,7 @@ import {
   type TerminalSession,
   type TermEvent,
 } from './terminal.js';
-import { box, fit, shortPath, t, type Hint } from './theme.js';
+import { box, fit, PALETTE, paintSwatches, shortPath, t, type Hint } from './theme.js';
 import {
   computeWindow,
   hintMatchesKey,
@@ -44,6 +44,13 @@ function isDown(key: { name: string }): boolean {
 
 function isUp(key: { name: string }): boolean {
   return key.name === 'up' || key.name === 'k';
+}
+
+/** Compact accent-family squares beside the greeting; never prints the hex code. */
+function accentSwatches(): string {
+  // Background-filled cells are exactly two cells wide and one cell tall, which
+  // reads as a square in a ~1:2 terminal cell grid with zero gaps between boxes.
+  return paintSwatches([PALETTE.mint, PALETTE.mintSoft, PALETTE.mintDeep, PALETTE.text], 2);
 }
 
 export async function homeScreen(
@@ -132,7 +139,7 @@ export async function homeScreen(
       const gap = 2;
       const leftWidth = Math.floor((canvas.width - gap) * 0.56);
       const rightWidth = canvas.width - gap - leftWidth;
-      const leftLines: string[] = [t.boldText(greeting), t.muted(subtitle), ''];
+      const leftLines: string[] = [`${t.boldText(greeting)}  ${accentSwatches()}`, t.muted(subtitle), ''];
       for (let index = 0; index < menuItems.length; index += 1) {
         nextHits.push(rowRegion(canvas, `menu:${index}`, leftLines.length, 0, canvas.left + leftWidth));
         leftLines.push(renderMenuRow(menuItems[index]!, index === selectedIndex, leftWidth, labelWidth));
@@ -151,7 +158,7 @@ export async function homeScreen(
       const rightBox = box({
         width: rightWidth,
         title: 'SYSTEM',
-        surface: true,
+        surface: false,
         lines: [
           statusRow('Proton', protonValue),
           statusRow(
@@ -174,7 +181,7 @@ export async function homeScreen(
         body.push(`${left}${' '.repeat(gap)}${right}`);
       }
     } else {
-      body.push(t.boldText(greeting), t.muted(subtitle), '');
+      body.push(`${t.boldText(greeting)}  ${accentSwatches()}`, t.muted(subtitle), '');
       for (let index = 0; index < menuItems.length; index += 1) {
         nextHits.push(rowRegion(canvas, `menu:${index}`, body.length));
         body.push(renderMenuRow(menuItems[index]!, index === selectedIndex, canvas.width, labelWidth));
