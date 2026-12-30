@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { appIdValidationError, readSteamAppIdFile, resolveAppId } from '../core/appid.js';
+import { artworkCacheStatus } from '../core/artwork.js';
 import { loadConfig } from '../core/config.js';
 import { toLauncherError } from '../core/errors.js';
 import {
@@ -15,7 +19,21 @@ import {
 import type { AppPaths } from '../core/paths.js';
 import { bindGameToPrefix } from '../core/prefixes.js';
 import { installedProtonTags, resolveInstalledTag } from '../core/proton.js';
-import { expandArgValues, formatBytes, formatDate, formatPlaytime, relativeTime } from '../core/util.js';
+import {
+  cleanInputPath,
+  expandArgValues,
+  formatBytes,
+  formatDate,
+  formatPlaytime,
+  relativeTime,
+} from '../core/util.js';
+import { loadGameArtwork } from './artwork-actions.js';
+import {
+  artworkActionHint,
+  artworkDetailLines,
+  createGameArtworkProvider,
+  describeGameArtwork,
+} from './artwork-ui.js';
 import { launchInteractive } from './launch-flow.js';
 import { makeChrome } from './screen-kit.js';
 import type { TerminalSession } from './terminal.js';
@@ -260,6 +278,71 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
     }
   };
 
+  const editAppIdFlow = async (game: Game): Promise<Notice | null> => {
+    const resolution = resolveAppId(game);
+    const current =
+      resolution.appId !== null
+        ? `Current App ID: ${resolution.appId} (${resolution.source === 'steam_appid.txt' ? 'from steam_appid.txt' : 'saved in library'}).`
+        : 'No App ID is saved yet.';
+    const warning = resolution.warning ? `${resolution.warning} ` : '';
+    const outcome = await inputPrompt(session, {
+      chrome: makeChrome(paths, { crumb: ['Library', game.name, 'App ID'] }),
+      title: 'Steam App ID for artwork',
+      subtitle: `${warning}${current} Leave empty to clear the saved App ID.`,
+      label: 'App ID (optional)',
+      initialValue: game.appId ?? (resolution.source === 'steam_appid.txt' ? resolution.appId ?? '' : ''),
+      placeholder: '242920',
+      allowEmpty: true,
+      validate: (value) => appIdValidationError(value, { allowEmpty: true }),
+      hint: 'Saved in data/library.json so read-only game folders work. steam_appid.txt is only read, never written.',
+    });
+    if (outcome.type === 'back') return null;
+
+    const fresh = refresh();
+    const target = fresh.library.games.find((entry) => entry.id === game.id);
+    if (!target) return { kind: 'error', text: 'That game is no longer in the library.' };
+    const previousAppId = resolution.appId;
+    try {
+      editGame(fresh.library, target, { appId: outcome.value.trim() ? outcome.value.trim() : null });
+      saveLibrary(paths, fresh.library);
+    } catch (error) {
+      return { kind: 'error', text: toLauncherError(error).message };
+    }
+
+    const next = resolveAppId(target);
+    if (!next.appId) {
+      return {
+        kind: 'warn',
+        text: next.warning ?? 'No App ID saved. Artwork will stay hidden until one is set.',
+      };
+    }
+    const changed = next.appId !== previousAppId;
+    const cached = artworkCacheStatus(paths, next.appId, { validate: true }).ready;
+    if (!cached) {
+      const loaded = await loadGameArtwork(
+        session,
+        paths,
+        makeChrome(paths, { crumb: ['Library', game.name, 'Artwork'] }),
+        target,
+        { auto: false },
+      );
+      return loaded;
+    }
+    const suffix = changed ? ' Cached artwork already exists for this App ID.' : '';
+    if (next.warning) return { kind: 'warn', text: `Saved App ID ${next.appId}.${suffix} ${next.warning}` };
+    return { kind: 'success', text: `Saved App ID ${next.appId}.${suffix}` };
+  };
+
+  const refreshArtworkFlow = async (game: Game, refresh: boolean): Promise<Notice | null> => {
+    return loadGameArtwork(
+      session,
+      paths,
+      makeChrome(paths, { crumb: ['Library', game.name, 'Artwork'] }),
+      game,
+      { refresh, auto: false },
+    );
+  };
+
   const gameDetail = async (gameId: string): Promise<'back' | 'removed'> => {
     for (;;) {
       const { config, library } = refresh();
@@ -267,6 +350,7 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
       if (!game) return 'back';
       const exists = gameFileExists(game);
       const chrome = makeChrome(paths, { crumb: ['Library', game.name] });
+      const artworkInfo = describeGameArtwork(paths, game);
 
       if (notice && notice.kind === 'error') {
         await messageScreen(session, { chrome, tone: 'error', title: 'Something went wrong', lines: [notice.text] });
@@ -279,6 +363,7 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
         `${t.muted('runtime')} ${t.soft(gameRuntimeLabel(paths, config, game))}  ${t.faint('·')}  ${t.muted('prefix')} ${t.soft(game.prefix)}`,
         `${t.muted('played')} ${t.soft(`${game.playCount} time${game.playCount === 1 ? '' : 's'}`)}  ${t.faint('·')}  ${t.muted('time')} ${t.soft(formatPlaytime(game.totalPlaySeconds))}  ${t.faint('·')}  ${t.muted('last')} ${game.lastPlayedAt ? t.soft(relativeTime(game.lastPlayedAt)) : t.faint('never')}`,
         `${t.muted('args')} ${game.args.length > 0 ? t.soft(game.args.map((arg) => (/\s/.test(arg) ? JSON.stringify(arg) : arg)).join(' ')) : t.faint('none')}`,
+        ...artworkDetailLines(paths, game),
       ];
 
       const items: MenuItem[] = [
@@ -295,6 +380,17 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
         { value: 'runtime', label: 'Proton runtime', hint: 'Pick a runtime or follow the default' },
         { value: 'prefix', label: 'Prefix', hint: `Currently ${game.prefix}` },
         { value: 'args', label: 'Default arguments', hint: game.args.length ? game.args.join(' ') : 'None saved' },
+        {
+          value: 'appid',
+          label: artworkInfo.appId ? 'App ID / artwork' : 'Set App ID',
+          hint: artworkActionHint(game, artworkInfo),
+        },
+        {
+          value: 'refresh',
+          label: 'Refresh artwork',
+          hint: 'Re-download poster artwork',
+          disabled: !artworkInfo.appId,
+        },
         { value: 'sep', label: '', separator: true },
         { value: 'remove', label: 'Remove from library', hint: 'Keeps game files and saves', tone: 'danger' },
         { value: 'back', label: 'Back', hint: 'Return to the library' },
@@ -313,6 +409,9 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
           { key: '⏎', label: 'select' },
           { key: 'esc', label: 'back' },
         ],
+        artwork: {
+          providerFor: () => createGameArtworkProvider(paths, game),
+        },
       });
       if (outcome.type !== 'select' || outcome.value === 'back') return 'back';
 
@@ -337,6 +436,14 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
         notice = await editArgsFlow(game);
         continue;
       }
+      if (outcome.value === 'appid') {
+        notice = await editAppIdFlow(game);
+        continue;
+      }
+      if (outcome.value === 'refresh') {
+        notice = await refreshArtworkFlow(game, true);
+        continue;
+      }
       if (outcome.value === 'remove') {
         const confirm = await confirmPrompt(session, {
           chrome,
@@ -359,6 +466,104 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
         } catch (error) {
           notice = { kind: 'error', text: toLauncherError(error).message };
         }
+      }
+    }
+  };
+
+  const gameOverview = async (gameId: string): Promise<'back' | 'removed'> => {
+    let notice: Notice | null = null;
+    const initial = refresh().library.games.find((entry) => entry.id === gameId);
+    if (!initial) return 'back';
+    // Load missing artwork once when the overview opens; failures stay non-fatal.
+    const autoNotice = await loadGameArtwork(
+      session,
+      paths,
+      makeChrome(paths, { crumb: ['Library', initial.name, 'Artwork'] }),
+      initial,
+      { auto: true },
+    );
+    if (autoNotice) notice = autoNotice;
+
+    for (;;) {
+      const { config, library } = refresh();
+      const game = library.games.find((entry) => entry.id === gameId);
+      if (!game) return 'back';
+      const exists = gameFileExists(game);
+      const info = describeGameArtwork(paths, game);
+      const chrome = makeChrome(paths, { crumb: ['Library', game.name] });
+
+      if (notice && notice.kind === 'error') {
+        await messageScreen(session, { chrome, tone: 'error', title: 'Something went wrong', lines: [notice.text] });
+        notice = null;
+      }
+
+      const detailLines: string[] = [
+        `${t.muted('runtime')} ${t.soft(gameRuntimeLabel(paths, config, game))}  ${t.faint('·')}  ${t.muted('prefix')} ${t.soft(game.prefix)}`,
+        `${t.muted('exe')} ${exists ? t.soft(game.exe) : t.red(`${game.exe}  (missing)`)}`,
+        `${t.muted('played')} ${t.soft(`${game.playCount} time${game.playCount === 1 ? '' : 's'}`)}  ${t.faint('·')}  ${t.muted('time')} ${t.soft(formatPlaytime(game.totalPlaySeconds))}  ${t.faint('·')}  ${t.muted('last')} ${game.lastPlayedAt ? t.soft(relativeTime(game.lastPlayedAt)) : t.faint('never')}`,
+        ...artworkDetailLines(paths, game),
+      ];
+
+      const items: MenuItem[] = [
+        {
+          value: 'launch',
+          label: '▶  Launch',
+          hint: exists ? `Run with ${gameRuntimeLabel(paths, config, game)}` : 'Executable is missing from disk',
+          disabled: !exists,
+          tone: 'success',
+        },
+        { value: 'manage', label: 'Manage game', hint: 'Name, runtime, prefix, arguments, or remove' },
+        {
+          value: 'appid',
+          label: info.appId ? 'Change App ID' : 'Set App ID',
+          hint: artworkActionHint(game, info),
+        },
+        {
+          value: 'refresh',
+          label: 'Refresh artwork',
+          hint: 'Re-download poster artwork',
+          disabled: !info.appId,
+        },
+        { value: 'sep', label: '', separator: true },
+        { value: 'back', label: 'Back', hint: 'Return to the game list' },
+      ];
+
+      const outcome = await selectMenu(session, {
+        chrome,
+        title: game.name,
+        subtitle: exists ? 'Game overview' : 'Game overview · executable missing',
+        detailLines,
+        notice,
+        items,
+        hints: [
+          { key: '↑↓', label: 'move' },
+          { key: '⏎', label: 'select' },
+          { key: 'esc', label: 'back' },
+        ],
+        artwork: {
+          providerFor: () => createGameArtworkProvider(paths, game),
+        },
+      });
+      if (outcome.type !== 'select' || outcome.value === 'back') return 'back';
+
+      if (outcome.value === 'launch') {
+        await launchInteractive(session, paths, game.id, ['Library', game.name]);
+        notice = null;
+        continue;
+      }
+      if (outcome.value === 'manage') {
+        const result = await gameDetail(game.id);
+        if (result === 'removed') return 'removed';
+        notice = null;
+        continue;
+      }
+      if (outcome.value === 'appid') {
+        notice = await editAppIdFlow(game);
+        continue;
+      }
+      if (outcome.value === 'refresh') {
+        notice = await refreshArtworkFlow(game, true);
+        continue;
       }
     }
   };
@@ -413,13 +618,58 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
         },
       });
       if (addOutcome.type === 'back') continue;
+
+      // Optional App ID prompt for interactive path adds when no valid
+      // steam_appid.txt is present. Folder scans never prompt.
+      let appIdOption: string | undefined;
+      const cleanedPath = cleanInputPath(addOutcome.value, process.cwd());
+      let isExeFile = false;
+      try {
+        isExeFile = path.extname(cleanedPath).toLowerCase() === '.exe' && fs.statSync(cleanedPath).isFile();
+      } catch {
+        isExeFile = false;
+      }
+      if (isExeFile) {
+        const fileCheck = readSteamAppIdFile(cleanedPath);
+        if (fileCheck.status !== 'valid') {
+          const appOutcome = await inputPrompt(session, {
+            chrome: makeChrome(paths, { crumb: ['Library', 'Add game', 'App ID'] }),
+            title: 'Steam App ID (optional)',
+            subtitle:
+              fileCheck.status === 'invalid'
+                ? `${fileCheck.error} Enter an App ID to use instead, or leave empty.`
+                : 'Used to fetch banner and poster artwork. Leave empty to skip.',
+            label: 'App ID',
+            placeholder: '242920',
+            allowEmpty: true,
+            validate: (value) => appIdValidationError(value, { allowEmpty: true }),
+            hint: 'Saved in data/library.json so read-only folders work. steam_appid.txt is never created or modified.',
+            hints: [
+              { key: '⏎', label: 'continue' },
+              { key: 'esc', label: 'skip' },
+            ],
+          });
+          if (appOutcome.type === 'submit' && appOutcome.value.trim()) {
+            appIdOption = appOutcome.value.trim();
+          }
+        }
+      }
+
       const fresh = refresh();
       try {
-        const added = addGame(paths, fresh.library, addOutcome.value, {}, process.cwd(), fresh.config.gamesDir);
+        const added = addGame(
+          paths,
+          fresh.library,
+          addOutcome.value,
+          appIdOption !== undefined ? { appId: appIdOption } : {},
+          process.cwd(),
+          fresh.config.gamesDir,
+        );
         saveLibrary(paths, fresh.library);
+        const info = describeGameArtwork(paths, added.game);
         notice = {
           kind: 'success',
-          text: `Added "${added.game.name}" with prefix "${added.game.prefix}".`,
+          text: `Added "${added.game.name}" with prefix "${added.game.prefix}".${info.appId ? ` Artwork App ID ${info.appId}.` : ''}`,
         };
       } catch (error) {
         notice = { kind: 'error', text: toLauncherError(error).message };
@@ -453,9 +703,15 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
           { key: '⏎', label: 'open' },
           { key: 'esc', label: 'back' },
         ],
+        artwork: {
+          providerFor: (gameId) => {
+            const game = library.games.find((entry) => entry.id === gameId);
+            return game ? createGameArtworkProvider(paths, game) : null;
+          },
+        },
       });
       if (choose.type === 'select') {
-        const result = await gameDetail(choose.value);
+        const result = await gameOverview(choose.value);
         if (result === 'removed') {
           // Show the confirmation notice on the library home.
         }

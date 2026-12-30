@@ -1,5 +1,12 @@
 import type { LauncherError } from '../core/errors.js';
 import {
+  type ArtOverlayFrame,
+  makeArtOverlayFrame,
+  nativeArtOverlaysEnabled,
+} from './art-overlay.js';
+import type { ArtworkProvider } from './artwork-ui.js';
+import { fitArtworkGrid, type ArtworkGrid } from './ascii-art.js';
+import {
   type Canvas,
   type Chrome,
   type HitRegion,
@@ -246,6 +253,16 @@ export interface SelectOptions {
   /** When true, q returns {type:'quit'}; otherwise q behaves like Escape. */
   qQuits?: boolean;
   backHintLabel?: string;
+  /**
+   * Optional poster artwork for the currently selected item. Wide screens show
+   * a poster-left / menu-right split; small screens gracefully fall back to the
+   * plain menu.
+   */
+  artwork?: {
+    providerFor: (selectedValue: string) => ArtworkProvider | null;
+    /** Called when the highlighted item changes (for lazy artwork loading). */
+    onSelectionChange?: (selectedValue: string) => void | Promise<void>;
+  };
 }
 
 function isDown(key: KeyEvent): boolean {
@@ -254,6 +271,52 @@ function isDown(key: KeyEvent): boolean {
 
 function isUp(key: KeyEvent): boolean {
   return key.name === 'up' || key.name === 'k';
+}
+
+/** 200-column Steam hero capsule posters render at about a 120-row aspect ratio. */
+const POSTER_ASPECT_RATIO = 120 / 200;
+
+/** Match the fitted width real poster art would occupy inside the poster slot. */
+function posterSlotWidth(maxColumns: number, maxRows: number): number {
+  const limitColumns = Math.max(1, Math.floor(maxColumns));
+  const limitRows = Math.max(1, Math.floor(maxRows));
+  let columns = limitColumns;
+  let rows = Math.max(1, Math.round(columns * POSTER_ASPECT_RATIO));
+  if (rows > limitRows) {
+    rows = limitRows;
+    columns = Math.max(1, Math.round(rows / POSTER_ASPECT_RATIO));
+  }
+  return Math.max(1, Math.min(columns, limitColumns));
+}
+
+/** A fixed-size text box used when no poster is cached yet. */
+function posterPlaceholder(lines: string[], width: number, height: number): string[] {
+  const safeWidth = Math.max(6, width);
+  const safeHeight = Math.max(1, height);
+  const innerWidth = Math.max(1, safeWidth - 2);
+  if (safeHeight <= 2) {
+    return Array.from({ length: safeHeight }, (_, index) =>
+      fit(t.faint(index === 0 ? (lines[0] ?? 'No artwork') : ''), safeWidth),
+    );
+  }
+  const top = t.border(`╭${'─'.repeat(innerWidth)}╮`);
+  const bottom = t.border(`╰${'─'.repeat(innerWidth)}╯`);
+  const innerHeight = safeHeight - 2;
+  const padded = safeWidth >= 12;
+  const textWidth = padded ? Math.max(1, safeWidth - 4) : innerWidth;
+  const wrapped: string[] = [];
+  for (const line of lines) {
+    for (const part of wrapPlain(line, textWidth)) wrapped.push(part);
+  }
+  const middle: string[] = [];
+  for (let index = 0; index < innerHeight; index += 1) {
+    const text = wrapped[index] ?? '';
+    const content = padded
+      ? ` ${fit(t.muted(text), textWidth)} `
+      : fit(t.muted(text), innerWidth);
+    middle.push(`${t.border('│')}${content}${t.border('│')}`);
+  }
+  return [top, ...middle, bottom];
 }
 
 export async function selectMenu(session: TerminalSession, options: SelectOptions): Promise<SelectOutcome> {
@@ -296,9 +359,107 @@ export async function selectMenu(session: TerminalSession, options: SelectOption
     selectedIndex = navigable[(pos + delta + navigable.length) % navigable.length]!;
   };
 
+  const currentValue = (): string => items[selectedIndex]?.value ?? '';
+
   const draw = (): void => {
     const canvas: Canvas = makeCanvas(session);
     const nextHits: HitRegion[] = [];
+    const provider = options.artwork ? options.artwork.providerFor(currentValue()) : null;
+    const nativeOverlays = nativeArtOverlaysEnabled() && Boolean(provider?.grid);
+
+    if (provider && canvas.width >= 64 && canvas.bodyHeight >= 12) {
+      const contentRows = canvas.bodyHeight;
+      const posterMaxCols = Math.max(8, Math.min(Math.floor(canvas.width * 0.3), 30));
+      let posterLines: string[] | null = null;
+      let posterWidth = 0;
+      let posterOverlay: ArtOverlayFrame | null = null;
+      if (nativeOverlays && provider.grid && contentRows > 0) {
+        const grid = provider.grid('poster');
+        if (grid) {
+          const fitted = fitArtworkGrid(grid, posterMaxCols, contentRows);
+          if (fitted) {
+            const frame = makeArtOverlayFrame(
+              'poster',
+              canvas.left,
+              bodyRow(canvas, 0),
+              fitted.columns,
+              fitted.rows,
+              grid,
+            );
+            if (frame) {
+              posterOverlay = frame;
+              posterWidth = fitted.columns;
+              // Blank cells reserve the poster slot; the native helper paints the art.
+              posterLines = [];
+            }
+          }
+        }
+      }
+      if (!posterLines) {
+        const renderedPoster = contentRows > 0 ? provider.render('poster', posterMaxCols, contentRows) : null;
+        if (renderedPoster && renderedPoster.length > 0) {
+          posterLines = renderedPoster;
+          posterWidth = Math.max(...renderedPoster.map((line) => visibleLength(line)));
+        } else {
+          posterWidth = posterSlotWidth(posterMaxCols, contentRows);
+          posterLines = posterPlaceholder(provider.placeholder('poster'), posterWidth, Math.max(1, contentRows));
+        }
+      }
+      const columnGap = 2;
+      const rightWidth = canvas.width - posterWidth - columnGap;
+
+      if (contentRows >= 5 && rightWidth >= 34) {
+        const rightFixed: string[] = [t.boldText(truncate(options.title, rightWidth))];
+        if (options.subtitle) rightFixed.push(t.muted(truncate(options.subtitle, rightWidth)));
+        if (options.detailLines && options.detailLines.length > 0) {
+          for (const line of options.detailLines) rightFixed.push(fit(line, rightWidth));
+        }
+        if (options.notice) rightFixed.push(truncate(noticeLine(options.notice), rightWidth));
+        rightFixed.push('');
+        // Always leave room for at least the selected menu row.
+        const fixedCapacity = Math.max(1, contentRows - 1);
+        if (rightFixed.length > fixedCapacity) rightFixed.length = fixedCapacity;
+
+        const maxList = Math.max(1, contentRows - rightFixed.length);
+        const labelWidth = Math.min(labelWidthFor(items), Math.max(10, rightWidth - 34));
+        const visible = computeWindow(items.length, selectedIndex, maxList, scrollStart);
+        scrollStart = visible.start;
+
+        const rightLines: string[] = [...rightFixed];
+        if (visible.topHidden > 0) rightLines.push(t.faint(`  ↑ ${visible.topHidden} more`));
+        for (let index = visible.start; index < visible.end; index += 1) {
+          const item = items[index]!;
+          const rightIndex = rightLines.length;
+          rightLines.push(renderMenuRow(item, index === selectedIndex, rightWidth, labelWidth));
+          if (!item.separator && !item.disabled) {
+            const bodyIndex = rightIndex;
+            nextHits.push(
+              rowRegion(canvas, `item:${index}`, bodyIndex, canvas.left + posterWidth + columnGap, rightWidth),
+            );
+          }
+        }
+        if (visible.bottomHidden > 0) rightLines.push(t.faint(`  ↓ ${visible.bottomHidden} more`));
+        if (navigable.length === 0) {
+          const emptyLines = (options.emptyText ?? 'Nothing here yet.').split('\n');
+          for (const line of emptyLines) rightLines.push(`  ${t.muted(line)}`);
+        }
+
+        const body: string[] = [];
+        for (let row = 0; row < contentRows; row += 1) {
+          const posterCell = fit(posterLines[row] ?? '', posterWidth);
+          const rightCell = fit(rightLines[row] ?? '', rightWidth);
+          body.push(`${posterCell}${' '.repeat(columnGap)}${rightCell}`);
+        }
+
+        const overlays: ArtOverlayFrame[] = [];
+        if (posterOverlay) overlays.push(posterOverlay);
+        nextHits.push(...hintRegions(canvas, footerHints));
+        hits = nextHits;
+        session.writeFrame(canvas.compose(chrome, body, footerHints), overlays);
+        return;
+      }
+    }
+
     const fixed: string[] = [];
     fixed.push(t.boldText(options.title));
     if (options.subtitle) fixed.push(t.muted(truncate(options.subtitle, canvas.width)));
@@ -339,7 +500,16 @@ export async function selectMenu(session: TerminalSession, options: SelectOption
     session.writeFrame(canvas.compose(chrome, [...fixed, ...listLines], footerHints));
   };
 
+  let lastNotified: string | undefined;
   for (;;) {
+    if (options.artwork?.onSelectionChange) {
+      const value = currentValue();
+      if (value !== lastNotified) {
+        lastNotified = value;
+        await options.artwork.onSelectionChange(value);
+        continue;
+      }
+    }
     draw();
     const event: TermEvent = await session.nextEvent();
     if (event.type === 'resize') continue;
@@ -960,12 +1130,13 @@ export async function runWithSpinner<T>(
   session: TerminalSession,
   chrome: Chrome,
   title: string,
-  detail: string,
+  detail: string | (() => string),
   task: () => Promise<T>,
 ): Promise<T> {
   let tick = 0;
   const paint = (): void => {
-    session.writeFrame(taskFrame(session, chrome, title, detail, tick));
+    const current = typeof detail === 'function' ? detail() : detail;
+    session.writeFrame(taskFrame(session, chrome, title, current, tick));
     tick += 1;
   };
   paint();

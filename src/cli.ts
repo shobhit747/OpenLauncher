@@ -1,5 +1,7 @@
 import path from 'node:path';
 import { flagBool, flagList, flagString, hasFlag, parseArgs } from './args.js';
+import { readSteamAppIdFile, resolveAppId } from './core/appid.js';
+import { describeArtworkFailure, generateArtwork } from './core/artwork.js';
 import {
   loadConfig,
   resetAccentColor,
@@ -305,7 +307,7 @@ function cmdGamesList(paths: AppPaths, tokens: string[]): number {
 
 function cmdGamesAdd(paths: AppPaths, tokens: string[]): number {
   const parsed = parseArgs(tokens, {
-    values: ['name', 'prefix', 'proton'],
+    values: ['name', 'prefix', 'proton', 'app-id'],
     multi: ['args'],
     command: 'games add',
   });
@@ -330,6 +332,7 @@ function cmdGamesAdd(paths: AppPaths, tokens: string[]): number {
       prefix: flagString(parsed, 'prefix'),
       proton,
       args,
+      ...(hasFlag(parsed, 'app-id') ? { appId: flagString(parsed, 'app-id') ?? '' } : {}),
     },
     process.cwd(),
     config.gamesDir,
@@ -342,8 +345,17 @@ function cmdGamesAdd(paths: AppPaths, tokens: string[]): number {
     `${t.muted('exe')}       ${t.soft(shortPath(game.exe))}`,
     `${t.muted('prefix')}    ${t.soft(game.prefix)}${added.prefixCreated ? t.faint('  (created)') : t.faint('  (existing)')}`,
     `${t.muted('runtime')}   ${game.proton ? t.soft(game.proton) : t.faint('launcher default')}`,
+    `${t.muted('app id')}    ${game.appId ? t.soft(game.appId) : t.faint('not set')}`,
     `${t.muted('launch')}    ${t.mint(`openlauncher play ${game.id}`)}`,
   ]);
+  const appIdFile = readSteamAppIdFile(game.exe);
+  if (appIdFile.status === 'invalid') {
+    write(
+      `${t.yellow('!')} ${t.soft(appIdFile.error ?? 'steam_appid.txt is invalid.')} ${
+        game.appId ? t.faint('Using the saved App ID instead.') : t.faint('Artwork will stay hidden until an App ID is saved.')
+      }`,
+    );
+  }
   return 0;
 }
 
@@ -461,17 +473,21 @@ async function cmdGamesScan(paths: AppPaths, tokens: string[]): Promise<number> 
 
 function cmdGamesEdit(paths: AppPaths, tokens: string[]): number {
   const parsed = parseArgs(tokens, {
-    values: ['name', 'proton', 'prefix'],
+    values: ['name', 'proton', 'prefix', 'app-id'],
     multi: ['args'],
     command: 'games edit',
   });
   if (parsed.help) return showHelp('games edit');
   const gameQuery = singlePositional(parsed.positionals, 'game', 'games edit');
   const touches =
-    hasFlag(parsed, 'name') || hasFlag(parsed, 'proton') || hasFlag(parsed, 'prefix') || hasFlag(parsed, 'args');
+    hasFlag(parsed, 'name') ||
+    hasFlag(parsed, 'proton') ||
+    hasFlag(parsed, 'prefix') ||
+    hasFlag(parsed, 'args') ||
+    hasFlag(parsed, 'app-id');
   if (!touches) {
     throw new LauncherError('Nothing to change.', {
-      hint: 'Pass at least one of --name, --proton, --prefix, or --args. Run "openlauncher games edit --help".',
+      hint: 'Pass at least one of --name, --proton, --prefix, --args, or --app-id. Run "openlauncher games edit --help".',
     });
   }
 
@@ -480,6 +496,7 @@ function cmdGamesEdit(paths: AppPaths, tokens: string[]): number {
   const patch: EditGamePatch = {};
   if (hasFlag(parsed, 'name')) patch.name = flagString(parsed, 'name') ?? '';
   if (hasFlag(parsed, 'args')) patch.args = expandArgValues(flagList(parsed, 'args'));
+  if (hasFlag(parsed, 'app-id')) patch.appId = flagString(parsed, 'app-id') ?? '';
   if (hasFlag(parsed, 'proton')) {
     const raw = (flagString(parsed, 'proton') ?? '').trim();
     patch.proton = !raw || /^(default|none)$/i.test(raw) ? null : resolveInstalledTag(paths, raw);
@@ -505,6 +522,7 @@ function cmdGamesEdit(paths: AppPaths, tokens: string[]): number {
     `${t.muted('runtime')}  ${game.proton ? t.soft(game.proton) : t.faint('launcher default')}`,
     `${t.muted('prefix')}   ${t.soft(prefixNote || game.prefix)}`,
     `${t.muted('args')}     ${game.args.length > 0 ? t.soft(game.args.join(' ')) : t.faint('none')}`,
+    `${t.muted('app id')}   ${game.appId ? t.soft(game.appId) : t.faint('not set')}`,
   ]);
   return 0;
 }
@@ -533,6 +551,56 @@ async function cmdGamesRemove(paths: AppPaths, tokens: string[]): Promise<number
   return 0;
 }
 
+async function cmdGamesArtwork(paths: AppPaths, tokens: string[]): Promise<number> {
+  const parsed = parseArgs(tokens, {
+    booleans: ['refresh', 'json'],
+    command: 'games artwork',
+  });
+  if (parsed.help) return showHelp('games artwork');
+  const gameQuery = singlePositional(parsed.positionals, 'game', 'games artwork');
+  const library = loadLibrary(paths);
+  const game = resolveGame(library, gameQuery);
+  const resolution = resolveAppId(game);
+  if (!resolution.appId) {
+    throw new LauncherError(
+      resolution.warning
+        ? `No usable App ID for "${game.name}": ${resolution.warning}`
+        : `No App ID is set for "${game.name}".`,
+      {
+        hint: 'Add a numeric steam_appid.txt beside the executable, or save one with "openlauncher games edit <game> --app-id <id>".',
+      },
+    );
+  }
+
+  const result = await generateArtwork(paths, resolution.appId, { refresh: flagBool(parsed, 'refresh') });
+  if (flagBool(parsed, 'json')) {
+    const { appId: _resultAppId, ...artworkResult } = result;
+    writeJson({
+      gameId: game.id,
+      appId: resolution.appId,
+      source: resolution.source,
+      warning: resolution.warning ?? null,
+      ...artworkResult,
+    });
+    return result.ok ? 0 : 1;
+  }
+  if (resolution.warning) write(`${t.yellow('!')} ${t.soft(resolution.warning)}`);
+  if (!result.ok) {
+    throw new LauncherError(`Could not prepare artwork for ${game.name}.`, {
+      hint: describeArtworkFailure(result) || 'Check the App ID and your network connection.',
+    });
+  }
+  const statusLine = (entry: { kind: string; status: string; path: string }): string =>
+    `${t.muted(entry.kind.padEnd(7))}${entry.status === 'cached' ? t.faint('cached') : t.mint('generated')}  ${t.faint('·')}  ${t.soft(shortPath(entry.path))}`;
+  printSuccess(`Artwork ready for ${game.name}`, [
+    `${t.muted('app id')}  ${t.soft(resolution.appId)} ${t.faint(`(${resolution.source === 'steam_appid.txt' ? 'steam_appid.txt' : 'saved'})`)}`,
+    statusLine({ kind: result.banner.kind, status: result.banner.status, path: result.banner.path }),
+    statusLine({ kind: result.poster.kind, status: result.poster.status, path: result.poster.path }),
+    `${t.muted('cache')}   ${t.faint(shortPath(result.dir))}`,
+  ]);
+  return 0;
+}
+
 async function cmdGames(paths: AppPaths, tokens: string[]): Promise<number> {
   if (tokens.length === 0) {
     if (isInteractive()) return runInteractive(paths, { startRoute: 'library' });
@@ -550,8 +618,9 @@ async function cmdGames(paths: AppPaths, tokens: string[]): Promise<number> {
   if (sub === 'scan') return cmdGamesScan(paths, rest);
   if (sub === 'edit') return cmdGamesEdit(paths, rest);
   if (sub === 'remove') return cmdGamesRemove(paths, rest);
+  if (sub === 'artwork') return cmdGamesArtwork(paths, rest);
   throw new LauncherError(`Unknown games subcommand "${first}".`, {
-    hint: 'Available: list, add, scan, edit, remove. Run "openlauncher games --help".',
+    hint: 'Available: list, add, scan, edit, remove, artwork. Run "openlauncher games --help".',
   });
 }
 

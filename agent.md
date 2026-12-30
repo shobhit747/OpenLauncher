@@ -33,18 +33,30 @@ build/openlauncher-window --self-test
 ## Important source layout
 
 - `src/index.ts`, `src/cli.ts` — entry point, argument parsing, command dispatch.
-- `src/core/` — config, library, prefixes/locks, Proton installs, runner, doctor,
-  path helpers, and `color.ts` (hex/HSV/contrast/ANSI-aware text utilities).
+- `src/core/` — config, library, App IDs/artwork, prefixes/locks, Proton
+  installs, runner, doctor, path helpers, and `color.ts`
+  (hex/HSV/contrast/ANSI-aware text utilities). `appid.ts` resolves the
+  read-only `steam_appid.txt` + saved library ID; `artwork.ts` downloads Steam
+  store images to temp files, manages the isolated ascii-magic venv under
+  `data/tools/ascii-venv/`, and caches only ASCII HTML under
+  `data/cache/artwork/<app_id>/`.
 - `src/ui/theme.ts` — active palette and 24-bit SGR helpers. The built-in
   palette is pure black (`#000000`) with blush/rose/cream accents. Custom accent
   colours derive the accent and pale text family through `setAccentColor()`.
 - `src/ui/terminal.ts`, `widgets.ts`, `screen-kit.ts` — alternate-screen TUI,
   raw key decoding, SGR mouse filtering, hit regions, menus, prompts, framing.
 - `src/ui/*-screen.ts`, `accent-picker.ts`, `interactive.ts` — interactive routes.
+- `src/ui/ascii-art.ts`, `artwork-ui.ts`, `artwork-actions.ts` — parse cached
+  ascii-magic HTML into truecolor cells, fit/scale responsively, render grouped
+  24-bit SGR rows, and provide placeholders/load actions in menus.
+- `src/ui/art-overlay.ts` — encodes high-resolution artwork grids as bounded
+  binary+base64 `OSC 777;art=` overlays for the native GTK window helper.
 - `src/ui/static.ts`, `help.ts` — non-interactive CLI output and help topics.
 - `src/ui/window-host.ts` — launches/extracts the native GTK helper.
 - `native/window.c` — GTK/Cairo/Pango terminal emulator and window host.
-- `scripts/build.mjs` — compiles helper, bundles TS, creates SEA executable.
+- `scripts/render_ascii.py` — bundled converter using ascii-magic 2.7.5.
+- `scripts/build.mjs` — compiles helper, bundles TS, embeds helper +
+  converter assets, creates SEA executable.
 - `tests/*.test.ts` — Node test runner suites for core, CLI, UI, window host.
 - `README.md`, `docs/architecture.md` — user and architecture documentation.
 
@@ -63,6 +75,19 @@ build/openlauncher-window --self-test
   the GTK header accent live via `OPENLAUNCHER_ACCENT` / `OSC 777;accent=`.
 - Swatch/colour UI should avoid printing raw hex codes where the design asks for
   visual-only swatches.
+- Artwork is optional and must never block launching. Only read
+  `steam_appid.txt` (never create/modify it) from the `.exe` folder; save user
+  entered IDs in `data/library.json`. Cache only `banner.html`/`poster.html`
+  under `data/cache/artwork/<app_id>/` — never images or metadata. Use the
+  self-contained venv at `data/tools/ascii-venv/` with pinned `ascii-magic`
+  2.7.5, never system Python packages. Missing/broken artwork must degrade to
+  placeholders and remain non-fatal. Converter output is 400 columns (banner) /
+  200 (poster); narrower cached HTML is stale and regenerated. Menus use the
+  poster; the launch wait screen shows the full-width banner.
+- Native-window artwork fidelity relies on `OSC 777;art=` overlays painted with a
+  smaller Pango font in `native/window.c`; inline `--tui`, `NO_COLOR`, missing
+  grids, and small terminals keep the cell-based SGR/placeholder path. Keep the
+  OSC parser bounded (payload size, columns/rows/cells) and self-tested.
 
 ## Testing and verification
 

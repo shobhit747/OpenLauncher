@@ -5,6 +5,8 @@ import type { AppPaths } from '../core/paths.js';
 import { isProtonInstalled, installedProtonTags } from '../core/proton.js';
 import { listPrefixes } from '../core/prefixes.js';
 import { launchInteractive } from './launch-flow.js';
+import { loadGameArtwork } from './artwork-actions.js';
+import { createGameArtworkProvider, describeGameArtwork } from './artwork-ui.js';
 import { makeChrome, type RootRoute } from './screen-kit.js';
 import {
   type Canvas,
@@ -293,6 +295,9 @@ export async function playPickerScreen(session: TerminalSession, paths: AppPaths
     };
   });
 
+  const artworkFailures = new Map<string, string>();
+  const attemptedArtwork = new Set<string>();
+
   const outcome = await selectMenu(session, {
     chrome,
     title: 'Play',
@@ -304,6 +309,30 @@ export async function playPickerScreen(session: TerminalSession, paths: AppPaths
       { key: '⏎', label: 'launch' },
       { key: 'esc', label: 'back' },
     ],
+    artwork: {
+      providerFor: (gameId) => {
+        const game = games.find((entry) => entry.id === gameId);
+        if (!game) return null;
+        return createGameArtworkProvider(paths, game, { error: artworkFailures.get(gameId) });
+      },
+      onSelectionChange: async (gameId) => {
+        if (attemptedArtwork.has(gameId)) return;
+        attemptedArtwork.add(gameId);
+        const game = games.find((entry) => entry.id === gameId);
+        if (!game) return;
+        const info = describeGameArtwork(paths, game);
+        if (!info.appId || info.ready) return;
+        // Preparation is lazy per highlighted game; failures stay non-fatal.
+        const notice = await loadGameArtwork(
+          session,
+          paths,
+          makeChrome(paths, { crumb: ['Home', 'Play', 'Artwork'] }),
+          game,
+          { auto: true },
+        );
+        if (notice?.kind === 'warn') artworkFailures.set(gameId, notice.text);
+      },
+    },
   });
 
   if (outcome.type === 'select') {

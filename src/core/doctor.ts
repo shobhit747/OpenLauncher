@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import { ASCII_MAGIC_VERSION, asciiVenvPython } from './artwork.js';
 import { loadConfig } from './config.js';
 import { loadLibrary, gameFileExists } from './library.js';
 import { ensureLayout, type AppPaths } from './paths.js';
@@ -105,6 +106,36 @@ export function runDoctor(paths: AppPaths): DoctorCheck[] {
       detail: `${config.gamesDir} does not exist`,
       hint: 'Change it from Settings, or create the directory.',
     });
+  }
+
+  const converterPython = asciiVenvPython(paths);
+  if (fs.existsSync(converterPython)) {
+    checks.push({
+      status: 'ok',
+      label: 'Artwork converter',
+      detail: `ascii-magic ${ASCII_MAGIC_VERSION} in data/tools/ascii-venv`,
+    });
+  } else {
+    const systemPython = process.env.OPENLAUNCHER_PYTHON?.trim() || 'python3';
+    const probe = spawnSync(systemPython, ['-c', 'import venv, ensurepip'], {
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+    if (probe.status === 0) {
+      checks.push({
+        status: 'warn',
+        label: 'Artwork converter',
+        detail: 'Isolated Python environment not created yet',
+        hint: 'Created automatically on the first artwork load (needs PyPI access).',
+      });
+    } else {
+      checks.push({
+        status: 'warn',
+        label: 'Artwork converter',
+        detail: `${systemPython} with the venv module was not found`,
+        hint: 'Install Python 3 to enable optional banner/poster artwork; games still launch normally.',
+      });
+    }
   }
 
   const runtimes = installedProtonTags(paths);

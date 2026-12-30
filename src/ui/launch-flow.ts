@@ -3,57 +3,100 @@ import { getGame, loadLibrary } from '../core/library.js';
 import type { AppPaths } from '../core/paths.js';
 import { buildLaunchPlan, launchGame, type LaunchPlan, type LaunchResult } from '../core/runner.js';
 import { formatElapsed } from '../core/util.js';
+import {
+  type ArtOverlayFrame,
+  makeArtOverlayFrame,
+  nativeArtOverlaysEnabled,
+} from './art-overlay.js';
+import { type ArtworkProvider, createGameArtworkProvider } from './artwork-ui.js';
+import { fitArtworkGrid } from './ascii-art.js';
 import { makeChrome } from './screen-kit.js';
 import { makeCanvas, type Chrome, type TerminalSession } from './terminal.js';
-import { box, fit, middlePath, t } from './theme.js';
-import { errorScreen, messageScreen } from './widgets.js';
+import { middlePath, t, truncate, visibleLength } from './theme.js';
+import { bodyRow, errorScreen, messageScreen } from './widgets.js';
 
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
-/** Paint the live "game running" frame without ever leaving the alternate screen. */
-function launchFrame(
-  session: TerminalSession,
+function centerStyled(line: string, width: number): string {
+  const length = visibleLength(line);
+  if (length >= width) return truncate(line, width);
+  const left = Math.floor((width - length) / 2);
+  return `${' '.repeat(left)}${line}${' '.repeat(width - length - left)}`;
+}
+
+/** Build the live "game running" frame (and banner overlay) for the launch wait screen. */
+export function buildLaunchFrame(
+  session: Pick<TerminalSession, 'columns' | 'rows'>,
   chrome: Chrome,
   plan: LaunchPlan,
   startedAt: number,
   tick: number,
-): string {
-  const canvas = makeCanvas(session);
+  provider: ArtworkProvider | null = null,
+): { frame: string; overlays: ArtOverlayFrame[] } {
+  const canvas = makeCanvas(session as TerminalSession);
   const spinner = SPINNER[tick % SPINNER.length] ?? '⠋';
   const elapsed = formatElapsed(Date.now() - startedAt);
-  const boxWidth = Math.min(canvas.width, 92);
-  const pathWidth = Math.max(20, boxWidth - 18);
-  const row = (label: string, value: string): string => `${t.muted(fit(label, 9))}${value}`;
-  const details: string[] = [
-    row('runtime', t.soft(plan.protonTag)),
-    row(
-      'prefix',
-      `${t.soft(plan.prefixName)}  ${t.faint('·')}  ${t.faint(middlePath(plan.prefixDir, Math.max(16, pathWidth - plan.prefixName.length - 3)))}`,
-    ),
-    row('exe', t.faint(middlePath(plan.exe, pathWidth))),
+  const pathWidth = Math.max(16, canvas.width - 52);
+  const infoLines: string[] = [
+    `${t.mint(spinner)} ${t.boldText(`Running ${plan.game.name}`)}  ${t.faint('·')}  ${t.soft('Elapsed')} ${t.mintSoft(elapsed)}  ${t.faint('·')}  ${t.muted('waiting for the game to exit')}`,
+    `${t.muted('runtime')} ${t.soft(plan.protonTag)}  ${t.faint('·')}  ${t.muted('prefix')} ${t.soft(plan.prefixName)}  ${t.faint('·')}  ${t.muted('exe')} ${t.faint(middlePath(plan.exe, pathWidth))}`,
   ];
   if (plan.args.length > 0) {
-    details.push(
-      row('args', t.soft(plan.args.map((arg) => (/\s/.test(arg) ? JSON.stringify(arg) : arg)).join(' '))),
+    infoLines.push(
+      `${t.muted('args')} ${t.soft(plan.args.map((arg) => (/\s/.test(arg) ? JSON.stringify(arg) : arg)).join(' '))}`,
     );
   }
 
-  const body: string[] = [
-    `${t.mint(spinner)} ${t.boldText(`Running ${plan.game.name}`)}`,
-    t.muted('The game runs in its own window while the launcher stays active here.'),
-    '',
-    ...box({
-      width: boxWidth,
-      title: 'GAME PROCESS',
-      surface: true,
-      lines: details,
-    }),
-    '',
-    `  ${t.mint('●')} ${t.soft('Elapsed')} ${t.mintSoft(elapsed)}  ${t.faint('·')}  ${t.muted('TUI active')}  ${t.faint('·')}  ${t.muted('waiting for the game to exit')}`,
-    `  ${t.faint('Proton output is detached from this terminal so the interface stays intact.')}`,
-  ];
+  const bannerBudget = canvas.bodyHeight - infoLines.length - 1;
+  const showBanner = Boolean(provider) && bannerBudget >= 2;
+  const nativeOverlays = nativeArtOverlaysEnabled() && Boolean(provider?.grid);
+  let bannerLines: string[] | null = null;
+  let bannerOverlay: ArtOverlayFrame | null = null;
 
-  return canvas.compose(chrome, body, [{ key: '…', label: 'game running · the launcher returns when it exits' }]);
+  if (showBanner && provider) {
+    if (nativeOverlays && provider.grid) {
+      const grid = provider.grid('banner');
+      if (grid) {
+        const fitted = fitArtworkGrid(grid, canvas.width, bannerBudget);
+        if (fitted) {
+          const frame = makeArtOverlayFrame(
+            'banner',
+            canvas.left,
+            bodyRow(canvas, 0),
+            canvas.width,
+            fitted.rows,
+            grid,
+          );
+          if (frame) {
+            bannerOverlay = frame;
+            // Blank cells reserve the full-width banner area; the native helper paints it.
+            bannerLines = Array.from({ length: fitted.rows }, () => '');
+          }
+        }
+      }
+    }
+    if (!bannerLines) {
+      const rendered = provider.render('banner', canvas.width, bannerBudget);
+      if (rendered && rendered.length > 0) {
+        bannerLines = rendered.map((line) => centerStyled(line, canvas.width));
+      } else {
+        bannerLines = [
+          centerStyled(
+            `${t.faint('—')} ${t.faint(provider.placeholder('banner')[0] ?? 'No banner art')} ${t.faint('—')}`,
+            canvas.width,
+          ),
+        ];
+      }
+    }
+  }
+
+  const body: string[] = [];
+  if (bannerLines && bannerLines.length > 0) body.push(...bannerLines, '');
+  body.push(...infoLines);
+  return {
+    frame: canvas.compose(chrome, body, [{ key: '…', label: 'game running · the launcher returns when it exits' }]),
+    overlays: bannerOverlay ? [bannerOverlay] : [],
+  };
 }
 
 /** In-TUI result summary shown after the child process exits. */
@@ -125,10 +168,12 @@ export async function launchInteractive(
   }
 
   const runChrome = makeChrome(paths, { crumb: [...crumb, 'running'] });
+  const provider = createGameArtworkProvider(paths, game);
   const startedAt = Date.now();
   let tick = 0;
   const paint = (): void => {
-    session.writeFrame(launchFrame(session, runChrome, plan, startedAt, tick));
+    const { frame, overlays } = buildLaunchFrame(session, runChrome, plan, startedAt, tick, provider);
+    session.writeFrame(frame, overlays);
     tick += 1;
   };
 

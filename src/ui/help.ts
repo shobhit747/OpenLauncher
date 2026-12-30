@@ -32,7 +32,7 @@ const SPECS: Record<string, HelpSpec> = {
         heading: 'Commands',
         rows: [
           ['play [game] [-- args...]', 'Launch a game, or pick one interactively'],
-          ['games ...', 'Library: list, add, scan, edit, remove'],
+          ['games ...', 'Library: list, add, scan, edit, remove, artwork'],
           ['proton ...', 'Runtimes: list, available, install, default, remove'],
           ['prefix ...', 'Prefixes: list, create, bind, reset, remove'],
           ['settings ...', 'Show settings, change the game lookup folder, or pick an accent'],
@@ -115,8 +115,9 @@ const SPECS: Record<string, HelpSpec> = {
           ['list', 'Show every registered game (default outside a terminal)'],
           ['add <exe>', 'Register a standalone .exe'],
           ['scan [folder]', 'Find games in the lookup folder and add them interactively'],
-          ['edit <game>', 'Change a game’s name, runtime, prefix, or saved arguments'],
+          ['edit <game>', 'Change a game’s name, runtime, prefix, arguments, or App ID'],
           ['remove <game>', 'Unregister a game (never deletes game files)'],
+          ['artwork <game>', 'Download and cache banner/poster ASCII artwork for a game'],
         ],
       },
       {
@@ -125,6 +126,11 @@ const SPECS: Record<string, HelpSpec> = {
           'With no subcommand in a terminal, "openlauncher games" opens the interactive Library.',
           'Each new game gets its own prefix named after the game id. Use "games edit --prefix"',
           'or "prefix bind" to share a prefix between games.',
+          '',
+          'Artwork uses an optional numeric Steam App ID, resolved from a valid steam_appid.txt',
+          'beside the .exe first, then from the App ID saved in data/library.json. steam_appid.txt',
+          'is only ever read, never created or modified. Generated ASCII HTML is cached under',
+          'data/cache/artwork/<app_id>/; missing artwork never blocks launching.',
         ],
       },
     ],
@@ -167,13 +173,22 @@ const SPECS: Record<string, HelpSpec> = {
           ['--prefix <name>', 'Bind to an existing prefix or create one with this name'],
           ['--proton <version>', 'Pin the game to an installed runtime (defaults to the launcher default)'],
           ['--args <string>', 'Save default arguments for every launch (repeatable, shell-like quoting)'],
+          ['--app-id <id>', 'Save a numeric App ID for artwork instead of reading steam_appid.txt'],
           ...OPTIONS_TAIL,
+        ],
+      },
+      {
+        heading: 'Notes',
+        paragraphs: [
+          'If --app-id is omitted, a valid steam_appid.txt beside the .exe is read into the',
+          'library entry. The file itself is never created or changed.',
         ],
       },
     ],
     examples: [
       'openlauncher games add "~/Games/Hollow Knight/hollow_knight.exe"',
       'openlauncher games add ./setup/game.exe --name "My Game" --prefix shared-32',
+      'openlauncher games add ./game.exe --app-id 504230',
     ],
   },
 
@@ -208,7 +223,7 @@ const SPECS: Record<string, HelpSpec> = {
 
   'games edit': {
     title: 'games edit',
-    summary: 'Change a registered game’s display name, runtime, prefix, or saved arguments.',
+    summary: 'Change a registered game’s display name, runtime, prefix, saved arguments, or App ID.',
     usage: ['openlauncher games edit <game> [options]'],
     sections: [
       {
@@ -218,7 +233,15 @@ const SPECS: Record<string, HelpSpec> = {
           ['--proton <version|default>', 'Pin to an installed runtime, or use "default" to follow the launcher default'],
           ['--prefix <name>', 'Bind the game to another prefix (created if missing)'],
           ['--args <string>', 'Replace saved default arguments (repeatable, shell-like quoting)'],
+          ['--app-id <id>', 'Save a numeric App ID for artwork (empty string clears the saved ID)'],
           ...OPTIONS_TAIL,
+        ],
+      },
+      {
+        heading: 'Notes',
+        paragraphs: [
+          'A valid steam_appid.txt beside the .exe takes precedence over the saved App ID.',
+          'When it is missing or invalid, the App ID stored in data/library.json is used.',
         ],
       },
     ],
@@ -226,6 +249,42 @@ const SPECS: Record<string, HelpSpec> = {
       'openlauncher games edit celeste --proton GE-Proton11-20',
       'openlauncher games edit celeste --prefix celeste-shared',
       'openlauncher games edit celeste --proton default',
+      'openlauncher games edit celeste --app-id 504230',
+    ],
+  },
+
+  'games artwork': {
+    title: 'games artwork',
+    summary: 'Download banner and poster art for a game and cache it as ASCII HTML.',
+    usage: ['openlauncher games artwork <game> [--refresh] [--json]'],
+    sections: [
+      {
+        heading: 'Arguments',
+        rows: [['game', 'Game id or name']],
+      },
+      {
+        heading: 'Options',
+        rows: [
+          ['--refresh', 'Re-download and regenerate even when cached HTML is valid'],
+          ['--json', 'Print the result and cache paths as JSON'],
+          ...OPTIONS_TAIL,
+        ],
+      },
+      {
+        heading: 'Notes',
+        paragraphs: [
+          'The App ID comes from a valid steam_appid.txt beside the game .exe, or from the',
+          'saved App ID in data/library.json. Only the generated banner.html and poster.html',
+          'are cached under data/cache/artwork/<app_id>/; downloaded images are temporary.',
+          '',
+          'ascii-magic is installed automatically into an isolated Python venv under',
+          'data/tools/ascii-venv/ on first use. System Python packages are never modified.',
+        ],
+      },
+    ],
+    examples: [
+      'openlauncher games artwork celeste',
+      'openlauncher games artwork celeste --refresh',
     ],
   },
 

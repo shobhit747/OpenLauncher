@@ -17,6 +17,11 @@ and launches games directly.
   between games, with exclusive runtime locks and safe cleanup.
 - **Bring your own games** — register an `.exe` path directly or scan the built-in
   `Games/` lookup folder (changeable at any time).
+- **Dynamic game artwork** — optional high-resolution ASCII art from a numeric
+  Steam App ID: poster art in the game overview, Manage screen, and Play picker,
+  plus a full-width banner on the launch wait screen. Cached as ASCII HTML under
+  `data/cache/artwork/<app_id>/`; the native GTK window paints it with a
+  dedicated smaller font for extra detail.
 - **Self-contained executable** — `npm run build` produces `./openlauncher`, a
   single native executable with Node embedded; no Node or npm needed to run it.
 
@@ -36,11 +41,14 @@ terminal with `./openlauncher --tui`. Typical first run:
 1. Open **PROTON → Install latest runtime** (downloads GE-Proton from GitHub).
 2. Put game folders under `Games/` or use **LIBRARY → Add game by path**.
    Use **LIBRARY → Scan games folder** to discover `.exe` files under `Games/`.
-3. Open **PLAY**, choose a game, and press Enter.
+   When adding by path, an optional prompt lets you enter a Steam App ID if no
+   valid `steam_appid.txt` sits beside the `.exe`.
+3. Open **PLAY**, choose a game, press Enter to launch, or open a game from
+   **LIBRARY** for its overview with poster artwork.
 4. Press `q` on the dashboard, or close the window, to quit.
 
-Run `./openlauncher doctor` to check Linux tooling, GPU render node, folders and
-runtimes.
+Run `./openlauncher doctor` to check Linux tooling, GPU render node, folders,
+runtimes, and the optional artwork converter.
 
 ## Running from source
 
@@ -59,11 +67,11 @@ npm run check              # typecheck + tests
 npm run build              # builds ./openlauncher (Node SEA executable)
 ```
 
-`npm run build` compiles the GTK3/Cairo/Pango window host from `native/window.c`
-and embeds it in the SEA assets, bundles the TypeScript sources with esbuild,
-turns them into a Node Single Executable Application blob, copies portable Node
-to `./openlauncher`, and injects the blob with `postject`. The binary is
-gitignored but left in place for immediate use.
+`npm run build` compiles the GTK3/Cairo/Pango window host from `native/window.c`,
+bundles the TypeScript sources and `scripts/render_ascii.py` as SEA assets with
+esbuild, turns them into a Node Single Executable Application blob, copies
+portable Node to `./openlauncher`, and injects the blob with `postject`. The
+binary is gitignored but left in place for immediate use.
 
 ## Interactive interface
 
@@ -97,13 +105,16 @@ Both modes share the same controls:
   `⏎ save`), and click anywhere on a message or result screen to continue.
   In the native window, the wheel and mouse clicks are translated from the
   window grid into the same SGR mouse events as the terminal.
-- Screens: **Play**, **Library** (add by path, scan checklist, manage a game),
+- Screens: **Play** (with live poster preview for the highlighted game),
+  **Library** (add by path, scan checklist, game overview, manage a game),
   **Proton** (install latest/specific release, set default, remove),
   **Prefixes** (create, bind, reset, delete), and **Settings** (games folder,
-  system check, about).
+  system check, about). Wide screens show a poster-left, menu-right layout;
+  narrow or short terminals fall back to the plain menu with a compact
+  placeholder.
 - Starting a game keeps the TUI active on the alternate screen: a live running
-  view shows the runtime, prefix, executable and elapsed time while Proton's
-  stdio stays detached from the terminal. When the game exits, an in-TUI result
+  view shows a full-width banner above the runtime, prefix, executable and
+  elapsed time while Proton's stdio stays detached from the terminal. When the game exits, an in-TUI result
   summary appears and Enter returns to the screen you launched from.
 - Confirmation prompts like deleting a prefix or removing a runtime require `y`.
 - The TUI has generous margins on all four screen edges, redraws cleanly on
@@ -151,10 +162,13 @@ total playtime and last-exit status are saved; each launch is appended to
 openlauncher games list [--json]
 openlauncher games add <exe> [--name <name>] [--prefix <name>]
                             [--proton <version>] [--args <string>]...
+                            [--app-id <id>]
 openlauncher games scan [folder] [--add] [--json]
 openlauncher games edit <game> [--name <n>] [--proton <v|default>]
                                [--prefix <p>] [--args <string>]...
+                               [--app-id <id>]
 openlauncher games remove <game> [--force]
+openlauncher games artwork <game> [--refresh] [--json]
 ```
 
 - `add` registers a standalone `.exe` wherever it lives (relative paths, `~`,
@@ -165,10 +179,39 @@ openlauncher games remove <game> [--force]
   redistributables are scored down; recommended entry points are pre-selected in
   the interactive checklist. `--add` adds recommendations without prompting.
 - `edit` updates display name, pinned runtime (`default` clears the pin so it
-  follows the launcher default), shared prefix binding, or saved launch arguments
-  (`--args` accepts repeated values and shell-like quoting).
+  follows the launcher default), shared prefix binding, saved launch arguments
+  (`--args` accepts repeated values and shell-like quoting), or the saved numeric
+  App ID (`--app-id ""` clears it).
 - `remove` only unregisters the entry; files, saves and the prefix stay on disk.
   Non-TTY shells require `--force` for confirmation-guarded operations.
+- `artwork` downloads the poster for a game and caches it as ASCII HTML. `--refresh` re-downloads even when valid cache files exist. Progress and
+  failures never block launching.
+
+**Artwork and App IDs**
+
+- A numeric Steam App ID enables artwork. Resolution order: a valid
+  `steam_appid.txt` beside the game `.exe` first, then the App ID saved in
+  `data/library.json`, then an optional prompt. `steam_appid.txt` is only ever
+  read — OpenLauncher never creates or modifies it, so read-only game folders
+  work when you enter the App ID interactively and it is saved to the library.
+- An invalid `steam_appid.txt` shows a warning, falls back to the saved library
+  ID, and otherwise leaves artwork missing. Folder scans never prompt for IDs;
+  adding by path prompts only when no valid `steam_appid.txt` exists.
+- Images are downloaded from the Steam store image CDN to temporary files and
+  converted with Python `ascii-magic` (pinned to `2.7.5`) in an isolated venv at
+  `data/tools/ascii-venv/`; system Python packages are never touched. The venv is
+  created on first artwork use. Only the generated `banner.html` and
+  `poster.html` are cached under `data/cache/artwork/<app_id>/`; downloaded
+  images and temporary files are always deleted.
+- Artwork is generated at 400 columns for banners and 200 for posters. Cached
+  HTML below the current high-resolution target is treated as stale and is
+  regenerated once on next use. In the native GTK window the TUI reserves the
+  artwork rectangles and sends the full grid to the helper, which renders the
+  glyphs at a smaller dedicated font size; inline `--tui` renders the same grid
+  as terminal cells with 24-bit colour. When colour is disabled, the plain
+  cell-based fallback is used everywhere.
+- Missing App IDs, missing artwork, network failures, or a missing Python
+  installation only affect the artwork placeholder. Games still launch normally.
 
 ### Proton-GE runtimes (`proton`)
 
@@ -239,7 +282,8 @@ openlauncher version
   and `Esc` to cancel. Every interaction is also clickable with the mouse, and
   low-contrast colours are allowed with a visible contrast warning.
 - `doctor` checks platform, architecture, `tar`, `du`, GPU render node, games
-  folder writability, Proton runtime state, library executables and prefixes.
+  folder writability, Proton runtime state, library executables, prefixes, and
+  whether the optional artwork converter environment is ready.
 - Global colour flags: `--color` forces ANSI colour, `--no-color` disables it.
   Colour is off by default when stdout is not a TTY or when `NO_COLOR` is set.
   In window mode, colour defaults to on unless `NO_COLOR` is set; an explicit
@@ -255,9 +299,12 @@ openlauncher version
 ├── runtimes/proton/<tag>/    installed GE-Proton runtimes
 ├── prefixes/<name>/          Windows prefixes
 └── data/
-    ├── config.json           gamesDir + defaultProton
-    ├── library.json          registered games, pins, args, stats
-    ├── cache/                release cache, downloads, extracted window host
+    ├── config.json           gamesDir + defaultProton + optional accent
+    ├── library.json          registered games, pins, args, App IDs, stats
+    ├── cache/                release cache, downloads, window host, artwork
+    │   └── artwork/<app_id>/ banner.html + poster.html only
+    ├── tools/
+    │   └── ascii-venv/       isolated Python venv with pinned ascii-magic
     ├── logs/                 launches.jsonl + proton logs
     ├── locks/                per-prefix launch locks
     └── compat/               standalone compatibility stub path
@@ -295,6 +342,10 @@ does not patch or redistribute Proton.
   games (depends on the game and Proton)
 - GTK 3 runtime libraries (GTK 3, Cairo, Pango) for the native window; the
   portable binary can still run inline with `--tui` where only a terminal exists
+- Optional: Python 3 with the `venv` module for artwork conversion. OpenLauncher
+  creates its own venv under `data/tools/ascii-venv/` and installs `ascii-magic`
+  from PyPI on first use; without Python, artwork stays hidden but games launch
+  normally
 - Node.js 22+ and npm only if building from source (not needed to run the portable
   binary); building also needs a C compiler, `pkg-config`, and GTK 3/Cairo/Pango
   development headers
@@ -306,8 +357,10 @@ does not patch or redistribute Proton.
 - Tests use Node's built-in test runner via `tsx` (`npm test`) covering
   config/library, prefixes and locks, Proton release parsing and install (local
   HTTP server + tar fixtures), launch runner behavior with fake Proton scripts,
-  palette/layout rules, window-host extraction/handshake/fallback behavior, and
-  end-to-end CLI flows.
+  palette/layout rules, window-host extraction/handshake/fallback behavior,
+  App ID resolution, the artwork download/cache/conversion pipeline, HTML
+  parsing/scaling/ANSI rendering, artwork layout degradation, and end-to-end CLI
+  flows.
 - Interactive screens are implemented with a small custom terminal toolkit
   (`src/ui/terminal.ts`, `widgets.ts`, `theme.ts`) — alternate screen, raw key
   parsing, resize-aware full-frame rendering, and internal 24-bit SGR styling on
@@ -320,3 +373,15 @@ does not patch or redistribute Proton.
   input. It is compiled by `npm run build` and embedded in the single-file
   binary as a SEA asset, then extracted under `data/cache/window-host/` with
   executable permissions on first use.
+- Artwork is generated by `scripts/render_ascii.py` (bundled as the
+  `openlauncher-render-ascii` SEA asset and extracted under `data/tools/`),
+  which calls `AsciiArt.from_image(...).to_html_file(..., columns=400,
+  width_ratio=2)` for banners and `columns=200` for posters. `src/ui/ascii-art.ts`
+  parses the cached HTML into truecolor cells and fits them responsively,
+  emitting grouped 24-bit SGR rows for inline terminals with a plain fallback
+  when colour is disabled. When hosted in the native GTK window with colour
+  enabled, `src/ui/art-overlay.ts` instead sends the full-resolution grid over a
+  private `OSC 777;art=...` sequence and `native/window.c` paints it with a
+  smaller Pango font inside the reserved rectangle. `src/ui/artwork-ui.ts` and
+  `artwork-actions.ts` supply placeholders, detail lines, and cached-art loading
+  for the TUI screens.

@@ -20,7 +20,11 @@ Linux. It uses Proton-GE directly and keeps all state under one root directory.
     ├── cache/
     │   ├── proton-releases.json GitHub release list cache (10 minute TTL)
     │   ├── downloads/           staged archives during install
-    │   └── window-host/<hash>/  extracted copy of the embedded GTK window host
+    │   ├── window-host/<hash>/  extracted copy of the embedded GTK window host
+    │   └── artwork/<app_id>/    cached banner.html + poster.html only
+    ├── tools/
+    │   ├── ascii-venv/          isolated Python venv with pinned ascii-magic
+    │   └── render_ascii.py      extracted converter script (SEA asset)
     ├── logs/
     │   ├── launches.jsonl       one JSON line per completed launch
     │   └── proton/              optional Proton debug logs
@@ -42,7 +46,11 @@ The root is resolved in this order:
 - `src/core/` — storage and logic with no UI dependencies:
   - `paths.ts` — root detection and folder layout.
   - `config.ts` — `data/config.json`, games folder changes.
-  - `library.ts` — library entries, `.exe` scan heuristics, add/edit/remove.
+  - `library.ts` — library entries, `.exe` scan heuristics, add/edit/remove, App ID persistence.
+  - `appid.ts` — numeric App ID normalization/validation and read-only `steam_appid.txt` resolution.
+  - `artwork.ts` — Steam CDN image URLs, download validation, temporary work
+    folders, isolated ascii-magic venv setup, converter script extraction, and
+    atomic ASCII HTML cache writes.
   - `prefix-store.ts` — prefix folders, metadata, initialization detection.
   - `prefixes.ts` — create/bind/reset/delete, exclusive launch locks.
   - `proton.ts` — GitHub release feed, downloading, SHA-512 verification, tar
@@ -62,15 +70,22 @@ The root is resolved in this order:
   - `home-screen.ts`, `library-screen.ts`, `proton-screen.ts`,
     `prefix-screen.ts`, `settings-screen.ts`, `launch-flow.ts`, `interactive.ts`
     — interactive screens and routing.
+  - `ascii-art.ts` — parse ascii-magic HTML into a truecolor cell grid,
+    nearest-neighbour aspect-preserving fit, grouped 24-bit SGR rendering, plain
+    `NO_COLOR` fallback, and viewport-size render caching.
+  - `artwork-ui.ts`, `artwork-actions.ts` — artwork providers/placeholders,
+    status lines, App ID flows, and spinner-backed loading for TUI screens.
   - `window-host.ts` — graphical-session detection, helper lookup/extraction,
     detached helper launch with a `READY` handshake, and fallback results.
 - `native/window.c` — the GTK 3 + Cairo + Pango window host: a small terminal
   emulator (cell grid, SGR basic/256-colour/truecolour attributes, sync frames,
   mouse modes), renderer, input translator, header accent sync, and PTY child
   lifecycle.
+- `scripts/render_ascii.py` — converts a downloaded image to ascii-magic HTML
+  (`AsciiArt.from_image(...)` + `to_html_file(..., columns=..., width_ratio=2)`).
 - `scripts/build.mjs` — compile the window host → esbuild bundle → Node SEA blob
-  with the helper embedded as an asset → `postject` injection into a copy of
-  portable Node at `./openlauncher`.
+  with the helper and converter script embedded as assets → `postject` injection
+  into a copy of portable Node at `./openlauncher`.
 
 ## Launch model
 
@@ -105,8 +120,8 @@ releases the lock.
 
 CLI launches inherit the terminal so the Proton/game console output stays visible.
 Interactive TUI launches keep the alternate screen active instead: `launchGame`
-is called with `stdio: 'ignore'`, a live in-TUI running frame repaints an elapsed
-clock until the child exits, and an in-TUI result summary replaces the old
+is called with `stdio: 'ignore'`, a live in-TUI running frame shows the full-width
+banner and repaints an elapsed clock until the child exits, and an in-TUI result summary replaces the old
 terminal handoff and canonical-mode Enter prompt. The TUI palette is pure black
 (`#000000`) with blush `#ffafd7`, rose `#ffd7d7`, and cream `#ffffd7` accents by
 default, emitted as 24-bit SGR colours. A custom accent stored in
@@ -118,6 +133,59 @@ Mouse support uses SGR reporting (`1000` + `1006`) enabled with the alternate
 screen and disabled on leave; raw input is filtered before keypress decoding so
 keyboard handling is unchanged, while widgets expose invisible hit regions for
 menu rows, checklist items, and footer hints.
+
+## Artwork pipeline
+
+Game artwork is optional and entirely non-blocking; no launch path depends on it.
+
+1. **App ID resolution** (`src/core/appid.ts`): a valid numeric `steam_appid.txt`
+   beside the `.exe` wins, then the App ID saved in `data/library.json`, then an
+   optional interactive prompt. `steam_appid.txt` is only read, never created or
+   modified, so read-only game folders work once the ID is saved in the library.
+   An invalid file produces a warning and falls back to the saved ID (or marks
+   artwork missing). Folder scans never prompt; adding a game by path offers an
+   optional prompt only when no valid file exists; the game overview and Manage
+   screen offer an App ID action at any time.
+2. **Download** (`src/core/artwork.ts`): `header.jpg` (banner) and
+   `hero_capsule.jpg` (poster) are fetched from
+   `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/<app_id>/`
+   with timeout, HTTP status, content-type, content-length, and streamed size
+   limits. Images are written only to a temporary `artwork-work-*` folder under
+   `data/cache/` and are always deleted, including on failure.
+3. **Conversion**: `ensureAsciiVenv` probes `data/tools/ascii-venv/bin/python`
+   and, when missing or broken, creates a fresh venv from system `python3` and
+   installs pinned `ascii-magic==2.7.5` into it (never system site-packages;
+   `OPENLAUNCHER_PYTHON` can point at an alternate system interpreter).
+   `resolveRenderScript` uses the `openlauncher-render-ascii` SEA asset extracted
+   under `data/tools/render_ascii.py` (or `scripts/render_ascii.py` in a source
+   checkout). The converter runs the banner at `columns=400` and the poster at
+   `columns=200` with `width_ratio=2` and emits HTML matching
+   `AsciiArt.from_image(...)`.
+4. **Cache** (`data/cache/artwork/<app_id>/banner.html` and `poster.html`): only
+   validated ASCII HTML is cached, written via a temporary file and atomic
+   rename. Images and metadata are never cached. Existing valid HTML is reused
+   until `--refresh`, corruption/missing files, an App ID change, or a cached
+   width far below the current column target (stale low-resolution artwork is
+   regenerated once).
+5. **Rendering** (`src/ui/ascii-art.ts`, `artwork-ui.ts`, `art-overlay.ts`):
+   cached HTML is parsed into a cell grid and scaled responsively. `selectMenu`
+   shows a poster-left / menu-right layout on wide screens (at least 64 columns
+   and 12 body rows), a compact placeholder when art is missing, and degrades to
+   the plain menu on small terminals. The in-TUI launch wait screen shows a
+   full-width banner above the running status while the game runs. Inline
+   terminals use grouped 24-bit SGR with a plain fallback when colour is
+   disabled. In the native GTK window with colour enabled, the TUI reserves the
+   poster or banner rectangle with spaces, computes the fitted size, and sends
+   the full-resolution grid over a private
+   `OSC 777;art=<slot>;<col>;<row>;<width>;<height>;<base64>` message (binary
+   header `u16 columns, u16 rows`, then `r,g,b,ascii` per cell).
+   The helper validates and caches the grid, paints it with a smaller dedicated
+   Pango font fitted to the reserved rectangle, and clears a slot when the TUI
+   leaves an art screen or sends `OSC 777;art=clear[;<slot>]`. Resizes and
+   screen changes re-emit only when the overlay position, size, or grid changes.
+   Mouse hit regions and layout remain owned by the TUI. Rendering reads only
+   the cached HTML; TUI auto-loading and refresh use the shared spinner with
+   non-fatal warnings.
 
 ## Native window host
 
@@ -147,13 +215,18 @@ sets `TERM=xterm-256color` and turns off `OPOST` in the PTY child so the TUI's
 Inside the helper, `forkpty` runs the TUI as a child process. PTY output is fed
 to a compact terminal emulator that understands cursor positioning, erase and
 clear, SGR basic/256-colour/24-bit truecolour attributes, UTF-8 (including wide
-glyphs), mouse mode toggles, the accent OSC sequence, and synchronized-update
-frames (`?2026h` / `?2026l`), which defer painting until a complete frame is
-available. The grid is painted with Cairo and Pango on a pure-black surface
-using the same 24-bit colours as the TUI, with a fallback xterm-256 palette for
-children that emit indexed colours. The GTK window uses a custom pure-black
-header bar, opens at roughly 110 × 30 cells, and resizes the PTY (`TIOCSWINSZ`)
-to match the new grid.
+glyphs), mouse mode toggles, the accent and artwork overlay OSC sequences
+(`OSC 777;accent=` / `OSC 777;art=`, buffered up to 2 MiB), and
+synchronized-update frames (`?2026h` / `?2026l`), which defer painting until a
+complete frame is available. The grid is painted with Cairo and Pango on a
+pure-black surface using the same 24-bit colours as the TUI, with a fallback
+xterm-256 palette for children that emit indexed colours. Artwork overlays are
+decoded to a validated binary grid, cached per slot, and painted after the text
+grid with a 6 px Pango font fitted (preserving aspect ratio and centring) inside
+the reserved cell rectangle. Leaving the alternate screen, `ESC c`, or slot
+clears remove overlays. The GTK window uses a custom pure-black header bar, opens
+at roughly 110 × 30 cells, and resizes the PTY (`TIOCSWINSZ`) to match the new
+grid.
 
 Keyboard events are translated to the terminal sequences the TUI already reads
 (Enter, Escape, Backspace, Tab, arrows, Home/End, Page Up/Down, Insert/Delete,
@@ -192,7 +265,9 @@ Set `GITHUB_TOKEN` (or `GH_TOKEN`) to authenticate GitHub API requests.
 `scripts/build.mjs` compiles `native/window.c` into `build/openlauncher-window`
 and runs its `--self-test`, bundles `src/index.ts` with esbuild (CommonJS, Node
 target), generates a SEA preparation blob with `node --experimental-sea-config`
-including the helper as the `openlauncher-window` asset, copies the running Node
-binary to `./openlauncher`, and injects the blob with `postject`. The resulting
-executable runs on Linux without Node or npm installed; the GTK 3/Cairo/Pango
-runtime libraries are still needed when opening the native window.
+including the helper as the `openlauncher-window` asset and
+`scripts/render_ascii.py` as the `openlauncher-render-ascii` asset, copies the
+running Node binary to `./openlauncher`, and injects the blob with `postject`.
+The resulting executable runs on Linux without Node or npm installed; the GTK
+3/Cairo/Pango runtime libraries are still needed when opening the native window,
+and Python 3 with `venv` is needed on first use only for optional artwork.

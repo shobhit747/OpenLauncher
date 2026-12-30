@@ -23,6 +23,7 @@ const seaBlobPath = path.join(buildDir, 'sea-prep.blob');
 const outputPath = path.join(projectRoot, 'openlauncher');
 const helperSourcePath = path.join(projectRoot, 'native', 'window.c');
 const helperPath = path.join(buildDir, 'openlauncher-window');
+const renderScriptPath = path.join(projectRoot, 'scripts', 'render_ascii.py');
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
 
 function pkgConfig(args) {
@@ -101,7 +102,10 @@ async function main() {
         disableExperimentalSEAWarning: true,
         useSnapshot: false,
         useCodeCache: false,
-        assets: { 'openlauncher-window': windowHelper },
+        assets: {
+          'openlauncher-window': windowHelper,
+          'openlauncher-render-ascii': renderScriptPath,
+        },
       },
       null,
       2,
@@ -139,8 +143,9 @@ async function main() {
 
   const bundleKiB = Math.round(fs.statSync(bundlePath).size / 1024);
   const helperKiB = Math.round(fs.statSync(windowHelper).size / 1024);
+  const converterKiB = Math.max(1, Math.round(fs.statSync(renderScriptPath).size / 1024));
   console.log(
-    `Built ${path.relative(projectRoot, outputPath)} (bundle ${bundleKiB} KiB, window host ${helperKiB} KiB, Node ${process.version}).`,
+    `Built ${path.relative(projectRoot, outputPath)} (bundle ${bundleKiB} KiB, window host ${helperKiB} KiB, converter ${converterKiB} KiB, Node ${process.version}).`,
   );
 }
 

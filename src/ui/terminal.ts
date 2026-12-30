@@ -4,6 +4,12 @@ import { StringDecoder } from 'node:string_decoder';
 import { APP_VERSION } from '../core/paths.js';
 import type { AppPaths } from '../core/paths.js';
 import {
+  buildArtOverlayClearSequence,
+  buildArtOverlaySequence,
+  type ArtOverlayFrame,
+  type ArtOverlaySlot,
+} from './art-overlay.js';
+import {
   bgT,
   brand,
   fit,
@@ -120,6 +126,8 @@ export class TerminalSession {
   private readonly keyStream = new PassThrough();
   private decoder = new StringDecoder('utf8');
   private pendingInput = '';
+  /** Overlay revisions currently known by the native window helper. */
+  private readonly sentOverlayKeys = new Map<ArtOverlaySlot, string>();
 
   private readonly onKeypress = (str: string, key?: readline.Key): void => {
     if (!this.active) return;
@@ -220,6 +228,7 @@ export class TerminalSession {
     }
     this.pendingInput = '';
     this.decoder = new StringDecoder('utf8');
+    this.sentOverlayKeys.clear();
     process.stdout.write(ENTER_SCREEN);
     this.attach();
     if (typeof process.stdin.setRawMode === 'function') process.stdin.setRawMode(true);
@@ -246,6 +255,7 @@ export class TerminalSession {
       }
     }
     process.stdin.pause();
+    this.sentOverlayKeys.clear();
     process.stdout.write(LEAVE_SCREEN);
     this.queue.length = 0;
   }
@@ -267,9 +277,29 @@ export class TerminalSession {
     this.queue.length = 0;
   }
 
-  writeFrame(frame: string): void {
+  /**
+   * Paint one frame. Native GTK artwork overlays are synchronised alongside the
+   * frame: unchanged art is not resent, and leaving an art screen clears it.
+   */
+  writeFrame(frame: string, overlays: readonly ArtOverlayFrame[] = []): void {
     if (!this.active) return;
-    process.stdout.write(`${SYNC_BEGIN}\x1b[H${frame}${SYNC_END}`);
+    const desired = new Map<ArtOverlaySlot, ArtOverlayFrame>();
+    for (const overlay of overlays) desired.set(overlay.slot, overlay);
+    let osc = '';
+    for (const slot of ['banner', 'poster'] as const) {
+      const overlay = desired.get(slot);
+      const sentKey = this.sentOverlayKeys.get(slot);
+      if (!overlay) {
+        if (sentKey !== undefined) {
+          osc += buildArtOverlayClearSequence(slot);
+          this.sentOverlayKeys.delete(slot);
+        }
+      } else if (overlay.key !== sentKey) {
+        osc += buildArtOverlaySequence(overlay);
+        this.sentOverlayKeys.set(slot, overlay.key);
+      }
+    }
+    process.stdout.write(`${SYNC_BEGIN}${osc}\x1b[H${frame}${SYNC_END}`);
   }
 
   private push(event: TermEvent): void {

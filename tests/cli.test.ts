@@ -350,6 +350,100 @@ describe('OpenLauncher CLI', () => {
     assert.match(bareGames.stderr, /Unknown games subcommand/);
   });
 
+  it('stores artwork App IDs, reads steam_appid.txt, and reports cached artwork', () => {
+    const gameDir = path.join(root, 'Games', 'From File');
+    const fileExe = path.join(gameDir, 'game.exe');
+    writeExe(fileExe);
+    fs.writeFileSync(path.join(gameDir, 'steam_appid.txt'), ' 242920 \n');
+
+    const addFromFile = run(['games', 'add', fileExe]);
+    assert.equal(addFromFile.status, 0, addFromFile.text);
+    assert.match(addFromFile.stdout, /app id\s+242920/);
+
+    const explicitExe = path.join(root, 'Games', 'Explicit', 'game.exe');
+    writeExe(explicitExe);
+    const addExplicit = run(['games', 'add', explicitExe, '--app-id', '504230']);
+    assert.equal(addExplicit.status, 0, addExplicit.text);
+    assert.equal(fs.existsSync(path.join(root, 'Games', 'Explicit', 'steam_appid.txt')), false);
+
+    const invalidExe = path.join(root, 'Games', 'Invalid', 'game.exe');
+    writeExe(invalidExe);
+    const addInvalid = run(['games', 'add', invalidExe, '--app-id', 'abc']);
+    assert.equal(addInvalid.status, 1);
+    assert.match(addInvalid.stderr, /Invalid Steam App ID/);
+    assert.equal(fs.existsSync(path.join(root, 'prefixes', 'invalid')), false, 'failed add must not create a prefix');
+
+    const badFileExe = path.join(root, 'Games', 'Bad File', 'game.exe');
+    writeExe(badFileExe);
+    fs.writeFileSync(path.join(root, 'Games', 'Bad File', 'steam_appid.txt'), 'not-a-number\n');
+    const addBadFile = run(['games', 'add', badFileExe, '--app-id', '777']);
+    assert.equal(addBadFile.status, 0, addBadFile.text);
+    assert.match(addBadFile.stdout, /steam_appid\.txt does not contain a numeric App ID/);
+    assert.equal(fs.readFileSync(path.join(root, 'Games', 'Bad File', 'steam_appid.txt'), 'utf8'), 'not-a-number\n');
+
+    const library = json<{ games: Array<{ id: string; appId: string | null }> }>(
+      run(['games', 'list', '--json']),
+    );
+    assert.equal(library.games.find((game) => game.id === 'from-file')!.appId, '242920');
+    assert.equal(library.games.find((game) => game.id === 'explicit')!.appId, '504230');
+    assert.equal(library.games.find((game) => game.id === 'bad-file')!.appId, '777');
+
+    // The App ID read at add time was saved into library.json, so it still
+    // applies after steam_appid.txt is removed from a read-only game folder.
+    fs.rmSync(path.join(gameDir, 'steam_appid.txt'));
+    const withoutFile = json<{ games: Array<{ id: string; appId: string | null }> }>(
+      run(['games', 'list', '--json']),
+    );
+    assert.equal(withoutFile.games.find((game) => game.id === 'from-file')!.appId, '242920');
+
+    const removeFile = run(['games', 'edit', 'from-file', '--app-id', '']);
+    assert.equal(removeFile.status, 0, removeFile.text);
+    const cleared = json<{ games: Array<{ id: string; appId: string | null }> }>(
+      run(['games', 'list', '--json']),
+    );
+    assert.equal(cleared.games.find((game) => game.id === 'from-file')!.appId, null);
+
+    const missingId = run(['games', 'artwork', 'from-file']);
+    assert.equal(missingId.status, 1);
+    assert.match(missingId.stderr, /No App ID is set/);
+    assert.match(missingId.stderr, /games edit/);
+
+    // Seed valid cached ASCII HTML so the command reports cached files without network access.
+    const cacheDir = path.join(root, 'data', 'cache', 'artwork', '504230');
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const makeHtml = (columns: number): string =>
+      `<pre><span><span style="color:#ff0000">${'x'.repeat(columns)}</span></span></pre>`;
+    fs.writeFileSync(path.join(cacheDir, 'banner.html'), makeHtml(400));
+    fs.writeFileSync(path.join(cacheDir, 'poster.html'), makeHtml(200));
+
+    const cached = json<{
+      gameId: string;
+      appId: string;
+      source: string;
+      ok: boolean;
+      banner: { status: string; path: string };
+      poster: { status: string; path: string };
+    }>(run(['games', 'artwork', 'explicit', '--json']));
+    assert.equal(cached.gameId, 'explicit');
+    assert.equal(cached.appId, '504230');
+    assert.equal(cached.source, 'library');
+    assert.equal(cached.ok, true);
+    assert.equal(cached.banner.status, 'cached');
+    assert.equal(cached.poster.status, 'cached');
+    assert.deepEqual(fs.readdirSync(cacheDir).sort(), ['banner.html', 'poster.html']);
+
+    const cachedText = run(['games', 'artwork', 'explicit']);
+    assert.equal(cachedText.status, 0, cachedText.text);
+    assert.match(cachedText.stdout, /Artwork ready for Explicit/);
+    assert.match(cachedText.stdout, /banner\s+cached/);
+    assert.match(cachedText.stdout, /poster\s+cached/);
+
+    const artworkHelp = run(['games', 'artwork', '--help']);
+    assert.equal(artworkHelp.status, 0, artworkHelp.text);
+    assert.match(artworkHelp.stdout, /--refresh/);
+    assert.match(artworkHelp.stdout, /data\/cache\/artwork\/<app_id>\//);
+  });
+
   it('manages Proton runtimes, defaults, prefix bindings, and destructive confirmations', () => {
     const listingEmpty = json<{ defaultProton: string | null; runtimes: unknown[] }>(run(['proton', 'list', '--json']));
     assert.deepEqual(listingEmpty, { defaultProton: null, runtimes: [] });

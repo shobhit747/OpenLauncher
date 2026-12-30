@@ -35,6 +35,12 @@
 #define PAD_Y 14
 #define CONT_CP 0xFFFFFFFFu
 #define DEFAULT_ACCENT_RGB 0xffafd7u
+#define ART_SLOTS 2
+#define ART_MAX_COLUMNS 1024
+#define ART_MAX_ROWS 1024
+#define ART_MAX_CELLS 200000
+#define OSC_MAX_BYTES (2u * 1024u * 1024u)
+#define ART_FONT_SIZE_PX 6
 
 /* ------------------------------------------------------------------------- */
 /* Cell grid                                                                 */
@@ -199,6 +205,19 @@ typedef enum {
   STATE_UTF8
 } ParserState;
 
+/* High-resolution artwork overlay sent by the TUI over a private OSC sequence. */
+typedef struct {
+  int active;
+  int col;
+  int row;
+  int width;
+  int height;
+  int columns;
+  int rows;
+  uint8_t *cells; /* columns * rows * 4 bytes: r, g, b, ascii */
+  uint32_t revision;
+} ArtOverlay;
+
 typedef struct {
   Grid grid;    /* parser target */
   Grid display; /* last completed frame, painted by Cairo */
@@ -218,10 +237,14 @@ typedef struct {
   ParserState state;
   char csi[256];
   int csi_len;
-  char osc[128];
-  int osc_len;
+  char *osc;
+  size_t osc_len;
+  size_t osc_cap;
+  int osc_overflow;
   uint8_t accent_rgb[3];
   int accent_dirty;
+  ArtOverlay art[ART_SLOTS];
+  uint32_t art_revision_seq;
   uint32_t utf8_cp;
   int utf8_need;
 } Terminal;
@@ -321,11 +344,134 @@ static void terminal_set_accent_hex(Terminal *term, const char *hex) {
   term->accent_dirty = 1;
 }
 
+static void art_overlay_clear_slot(Terminal *term, int slot) {
+  ArtOverlay *ov = &term->art[slot];
+  g_free(ov->cells);
+  ov->cells = NULL;
+  ov->active = 0;
+  ov->columns = 0;
+  ov->rows = 0;
+  ov->revision = ++term->art_revision_seq;
+}
+
+static void art_overlay_clear_all(Terminal *term) {
+  for (int i = 0; i < ART_SLOTS; i++) art_overlay_clear_slot(term, i);
+}
+
+static void terminal_osc_reset(Terminal *term) {
+  term->osc_len = 0;
+  term->osc_overflow = 0;
+  if (term->osc != NULL) term->osc[0] = '\0';
+}
+
+static void terminal_osc_append(Terminal *term, uint8_t byte) {
+  if (term->osc_overflow) return;
+  if (term->osc_len + 1 >= OSC_MAX_BYTES) {
+    term->osc_overflow = 1;
+    return;
+  }
+  size_t need = term->osc_len + 2;
+  if (need > term->osc_cap) {
+    size_t cap = term->osc_cap > 0 ? term->osc_cap * 2 : 256;
+    if (cap < need) cap = need;
+    if (cap > OSC_MAX_BYTES) cap = OSC_MAX_BYTES;
+    term->osc = g_realloc(term->osc, cap);
+    term->osc_cap = cap;
+  }
+  term->osc[term->osc_len++] = (char)byte;
+  term->osc[term->osc_len] = '\0';
+}
+
+static int art_parse_uint_field(const char **cursor, int *out) {
+  const char *p = *cursor;
+  if (*p < '0' || *p > '9') return 0;
+  long value = 0;
+  while (*p >= '0' && *p <= '9') {
+    value = value * 10 + (*p - '0');
+    if (value > 1000000) return 0;
+    p++;
+  }
+  if (*p != ';') return 0;
+  *out = (int)value;
+  *cursor = p + 1;
+  return 1;
+}
+
+static int art_parse_slot(const char *text, size_t length) {
+  if (length == 6 && strncmp(text, "banner", 6) == 0) return 0;
+  if (length == 6 && strncmp(text, "poster", 6) == 0) return 1;
+  if (length == 1 && text[0] == '0') return 0;
+  if (length == 1 && text[0] == '1') return 1;
+  return -1;
+}
+
+/* Handle `777;art=...` commands: set an overlay or clear all / one slot. */
+static void terminal_handle_art_osc(Terminal *term, const char *cmd) {
+  if (strncmp(cmd, "clear", 5) == 0 && (cmd[5] == '\0' || cmd[5] == ';')) {
+    if (cmd[5] == '\0') {
+      art_overlay_clear_all(term);
+    } else {
+      const char *slot_text = cmd + 6;
+      int slot = art_parse_slot(slot_text, strlen(slot_text));
+      if (slot >= 0) art_overlay_clear_slot(term, slot);
+    }
+    return;
+  }
+
+  const char *semi = strchr(cmd, ';');
+  if (semi == NULL) return;
+  int slot = art_parse_slot(cmd, (size_t)(semi - cmd));
+  if (slot < 0) return;
+
+  const char *cursor = semi + 1;
+  int col = 0, row = 0, width = 0, height = 0;
+  if (!art_parse_uint_field(&cursor, &col) || !art_parse_uint_field(&cursor, &row) ||
+      !art_parse_uint_field(&cursor, &width) || !art_parse_uint_field(&cursor, &height)) {
+    return;
+  }
+  if (col > 8192 || row > 8192 || width < 1 || width > 4096 || height < 1 || height > 4096) return;
+
+  gsize decoded_len = 0;
+  guchar *decoded = g_base64_decode(cursor, &decoded_len);
+  if (decoded == NULL) return;
+  if (decoded_len < 4) {
+    g_free(decoded);
+    return;
+  }
+  int columns = ((int)decoded[0] << 8) | (int)decoded[1];
+  int rows = ((int)decoded[2] << 8) | (int)decoded[3];
+  gsize expected = 4 + (gsize)columns * (gsize)rows * 4;
+  if (columns < 1 || columns > ART_MAX_COLUMNS || rows < 1 || rows > ART_MAX_ROWS ||
+      (gsize)columns * (gsize)rows > ART_MAX_CELLS || decoded_len != expected) {
+    g_free(decoded);
+    return;
+  }
+
+  ArtOverlay *ov = &term->art[slot];
+  g_free(ov->cells);
+  ov->cells = g_malloc(expected - 4);
+  memcpy(ov->cells, decoded + 4, expected - 4);
+  g_free(decoded);
+  ov->active = 1;
+  ov->col = col;
+  ov->row = row;
+  ov->width = width;
+  ov->height = height;
+  ov->columns = columns;
+  ov->rows = rows;
+  ov->revision = ++term->art_revision_seq;
+}
+
 static void terminal_osc_dispatch(Terminal *term, const char *payload) {
-  static const char prefix[] = "777;accent=";
-  size_t prefix_len = sizeof(prefix) - 1;
-  if (strncmp(payload, prefix, prefix_len) != 0) return;
-  terminal_set_accent_hex(term, payload + prefix_len);
+  static const char accent_prefix[] = "777;accent=";
+  static const char art_prefix[] = "777;art=";
+  if (strncmp(payload, accent_prefix, sizeof(accent_prefix) - 1) == 0) {
+    terminal_set_accent_hex(term, payload + sizeof(accent_prefix) - 1);
+    return;
+  }
+  if (strncmp(payload, art_prefix, sizeof(art_prefix) - 1) == 0) {
+    terminal_handle_art_osc(term, payload + sizeof(art_prefix) - 1);
+  }
 }
 
 static void terminal_init(Terminal *term, int cols, int rows) {
@@ -345,6 +491,12 @@ static void terminal_init(Terminal *term, int cols, int rows) {
 static void terminal_free(Terminal *term) {
   grid_free(&term->grid);
   grid_free(&term->display);
+  g_free(term->osc);
+  term->osc = NULL;
+  for (int i = 0; i < ART_SLOTS; i++) {
+    g_free(term->art[i].cells);
+    term->art[i].cells = NULL;
+  }
 }
 
 static void terminal_resize(Terminal *term, int cols, int rows) {
@@ -419,8 +571,7 @@ static void terminal_esc_byte(Terminal *term, uint8_t byte) {
       term->state = STATE_CSI;
       return;
     case ']':
-      term->osc_len = 0;
-      term->osc[0] = '\0';
+      terminal_osc_reset(term);
       term->state = STATE_OSC;
       return;
     case 'P':
@@ -452,6 +603,7 @@ static void terminal_esc_byte(Terminal *term, uint8_t byte) {
     case 'c':
       grid_clear(&term->grid, color_default());
       terminal_reset_attrs(term);
+      art_overlay_clear_all(term);
       term->cursor_x = 0;
       term->cursor_y = 0;
       term->sync_active = 0;
@@ -511,19 +663,23 @@ static void terminal_feed(Terminal *term, const uint8_t *data, size_t len) {
         break;
       case STATE_OSC:
         if (byte == 0x07) {
-          term->osc[term->osc_len] = '\0';
-          terminal_osc_dispatch(term, term->osc);
+          if (!term->osc_overflow && term->osc != NULL) {
+            term->osc[term->osc_len] = '\0';
+            terminal_osc_dispatch(term, term->osc);
+          }
           term->state = STATE_GROUND;
         } else if (byte == 0x1b) {
           term->state = STATE_OSC_ESC;
-        } else if (term->osc_len < (int)sizeof(term->osc) - 1) {
-          term->osc[term->osc_len++] = (char)byte;
+        } else {
+          terminal_osc_append(term, byte);
         }
         break;
       case STATE_OSC_ESC:
         if (byte == '\\') {
-          term->osc[term->osc_len] = '\0';
-          terminal_osc_dispatch(term, term->osc);
+          if (!term->osc_overflow && term->osc != NULL) {
+            term->osc[term->osc_len] = '\0';
+            terminal_osc_dispatch(term, term->osc);
+          }
           term->state = STATE_GROUND;
         } else {
           term->state = STATE_OSC;
@@ -665,6 +821,7 @@ static void terminal_csi_dispatch(Terminal *term, char final, const char *params
       } else if (mode == 1006) {
         term->mouse_1006 = enable ? 1 : 0;
       } else if (mode == 1049 || mode == 1047 || mode == 47) {
+        art_overlay_clear_all(term);
         if (enable) {
           grid_clear(&term->grid, color_default());
           term->cursor_x = 0;
@@ -792,6 +949,13 @@ static void terminal_csi_dispatch(Terminal *term, char final, const char *params
 /* ------------------------------------------------------------------------- */
 
 typedef struct {
+  cairo_surface_t *surface;
+  int width;
+  int height;
+  uint32_t revision;
+} ArtCache;
+
+typedef struct {
   GtkWidget *window;
   GtkWidget *area;
   GtkWidget *header;
@@ -799,9 +963,14 @@ typedef struct {
   PangoLayout *layout;
   PangoFontDescription *font_normal;
   PangoFontDescription *font_bold;
+  PangoFontDescription *font_art;
   int cell_w;
   int cell_h;
   int baseline_offset;
+  int art_cell_w;
+  int art_cell_h;
+  int art_baseline_offset;
+  ArtCache art_cache[ART_SLOTS];
   Terminal term;
   int master_fd;
   GIOChannel *pty_channel;
@@ -916,6 +1085,103 @@ static void draw_ascii_run(App *app, cairo_t *cr, int start_col, int end_col, in
   draw_layout(app, cr, start_col, row, origin_x, origin_y, fg, bold, len);
 }
 
+/* Downsample nearest-neighbour and paint one artwork overlay into a cache surface. */
+static cairo_surface_t *render_art_surface(App *app, const ArtOverlay *ov, int width, int height) {
+  cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+  cairo_t *cr = cairo_create(surface);
+  cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+  cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.0);
+  cairo_paint(cr);
+  cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+
+  int cw = app->art_cell_w > 0 ? app->art_cell_w : 4;
+  int ch = app->art_cell_h > 0 ? app->art_cell_h : 8;
+  int max_cols = width / cw;
+  int max_rows = height / ch;
+  if (ov->columns > 0 && ov->rows > 0 && ov->cells != NULL && max_cols >= 1 && max_rows >= 1) {
+    double aspect = (double)ov->rows / (double)ov->columns;
+    int cols = max_cols;
+    int rows = (int)(cols * aspect + 0.5);
+    if (rows < 1) rows = 1;
+    if (rows > max_rows) {
+      rows = max_rows;
+      cols = (int)((double)rows / aspect + 0.5);
+      if (cols < 1) cols = 1;
+    }
+    if (cols > max_cols) cols = max_cols;
+    if (rows > max_rows) rows = max_rows;
+
+    int off_x = (width - cols * cw) / 2;
+    int off_y = (height - rows * ch) / 2;
+    if (off_x < 0) off_x = 0;
+    if (off_y < 0) off_y = 0;
+
+    PangoLayout *layout = app->layout;
+    pango_layout_set_font_description(layout, app->font_art);
+    pango_layout_set_single_paragraph_mode(layout, TRUE);
+    pango_layout_set_text(layout, "M", -1);
+    double layout_y_offset = (double)pango_layout_get_baseline(layout) / (double)PANGO_SCALE;
+
+    for (int y = 0; y < rows; y++) {
+      int sy = (int)(((double)y + 0.5) * (double)ov->rows / (double)rows);
+      if (sy < 0) sy = 0;
+      if (sy >= ov->rows) sy = ov->rows - 1;
+      const uint8_t *src_row = ov->cells + (size_t)sy * (size_t)ov->columns * 4;
+      for (int x = 0; x < cols; x++) {
+        int sx = (int)(((double)x + 0.5) * (double)ov->columns / (double)cols);
+        if (sx < 0) sx = 0;
+        if (sx >= ov->columns) sx = ov->columns - 1;
+        const uint8_t *cell = src_row + (size_t)sx * 4;
+        int ch_code = cell[3];
+        if (ch_code <= 0x20 || ch_code > 0x7e) continue;
+        char text[2];
+        text[0] = (char)ch_code;
+        text[1] = '\0';
+        pango_layout_set_text(layout, text, 1);
+        cairo_set_source_rgb(cr, (double)cell[0] / 255.0, (double)cell[1] / 255.0,
+                             (double)cell[2] / 255.0);
+        double baseline_y = (double)(off_y + y * ch + app->art_baseline_offset);
+        double layout_y = baseline_y - layout_y_offset;
+        cairo_move_to(cr, (double)(off_x + x * cw), layout_y);
+        pango_cairo_show_layout(cr, layout);
+      }
+    }
+  }
+
+  cairo_destroy(cr);
+  return surface;
+}
+
+static void draw_art_overlays(App *app, cairo_t *cr, int origin_x, int origin_y) {
+  for (int slot = 0; slot < ART_SLOTS; slot++) {
+    ArtOverlay *ov = &app->term.art[slot];
+    if (!ov->active) continue;
+    int rx = origin_x + ov->col * app->cell_w;
+    int ry = origin_y + ov->row * app->cell_h;
+    int rw = ov->width * app->cell_w;
+    int rh = ov->height * app->cell_h;
+    if (rw <= 0 || rh <= 0) continue;
+
+    ArtCache *cache = &app->art_cache[slot];
+    if (cache->surface == NULL || cache->revision != ov->revision || cache->width != rw ||
+        cache->height != rh) {
+      if (cache->surface != NULL) cairo_surface_destroy(cache->surface);
+      cache->surface = render_art_surface(app, ov, rw, rh);
+      cache->width = rw;
+      cache->height = rh;
+      cache->revision = ov->revision;
+    }
+    if (cache->surface == NULL) continue;
+
+    cairo_save(cr);
+    cairo_rectangle(cr, rx, ry, rw, rh);
+    cairo_clip(cr);
+    cairo_set_source_surface(cr, cache->surface, rx, ry);
+    cairo_paint(cr);
+    cairo_restore(cr);
+  }
+}
+
 static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
   App *app = data;
   int width = gtk_widget_get_allocated_width(widget);
@@ -989,6 +1255,7 @@ static gboolean on_draw(GtkWidget *widget, cairo_t *cr, gpointer data) {
     }
   }
 
+  draw_art_overlays(app, cr, origin_x, origin_y);
   cairo_restore(cr);
   return TRUE;
 }
@@ -1469,6 +1736,8 @@ static void setup_metrics(App *app) {
   app->font_normal = pango_font_description_from_string("Monospace 11");
   app->font_bold = pango_font_description_copy(app->font_normal);
   pango_font_description_set_weight(app->font_bold, PANGO_WEIGHT_BOLD);
+  app->font_art = pango_font_description_from_string("Monospace");
+  pango_font_description_set_absolute_size(app->font_art, ART_FONT_SIZE_PX * PANGO_SCALE);
   app->layout = gtk_widget_create_pango_layout(app->area, NULL);
   pango_layout_set_single_paragraph_mode(app->layout, TRUE);
 
@@ -1491,6 +1760,18 @@ static void setup_metrics(App *app) {
   int baseline = pango_layout_get_baseline(app->layout);
   app->cell_h = height + 2;
   app->baseline_offset = 1 + (baseline + PANGO_SCALE / 2) / PANGO_SCALE;
+
+  /* Small dedicated glyph grid for the native artwork overlays. */
+  pango_layout_set_font_description(app->layout, app->font_art);
+  pango_layout_set_text(app->layout, "M", -1);
+  pango_layout_get_pixel_size(app->layout, &width, &height);
+  app->art_cell_w = width > 1 ? width : 4;
+  app->art_cell_h = app->art_cell_w * 2;
+  pango_layout_set_text(app->layout, "Ag", -1);
+  pango_layout_get_pixel_size(app->layout, &width, &height);
+  baseline = pango_layout_get_baseline(app->layout);
+  app->art_baseline_offset = (baseline + PANGO_SCALE / 2) / PANGO_SCALE;
+  if (app->art_baseline_offset > app->art_cell_h) app->art_baseline_offset = app->art_cell_h;
 }
 
 static void install_css(void) {
@@ -1691,8 +1972,12 @@ static int run_window(const char *title, char **child_argv) {
     app->window = NULL;
     terminal_free(&app->term);
     if (app->layout) g_object_unref(app->layout);
-    pango_font_description_free(app->font_normal);
-    pango_font_description_free(app->font_bold);
+    if (app->font_normal) pango_font_description_free(app->font_normal);
+    if (app->font_bold) pango_font_description_free(app->font_bold);
+    if (app->font_art) pango_font_description_free(app->font_art);
+    for (int i = 0; i < ART_SLOTS; i++) {
+      if (app->art_cache[i].surface != NULL) cairo_surface_destroy(app->art_cache[i].surface);
+    }
     g_free(app);
     return 1;
   }
@@ -1729,6 +2014,10 @@ static int run_window(const char *title, char **child_argv) {
   if (app->layout != NULL) g_object_unref(app->layout);
   if (app->font_normal != NULL) pango_font_description_free(app->font_normal);
   if (app->font_bold != NULL) pango_font_description_free(app->font_bold);
+  if (app->font_art != NULL) pango_font_description_free(app->font_art);
+  for (int i = 0; i < ART_SLOTS; i++) {
+    if (app->art_cache[i].surface != NULL) cairo_surface_destroy(app->art_cache[i].surface);
+  }
   terminal_free(&app->term);
   g_free(app);
   return exit_code;
@@ -1804,6 +2093,53 @@ static int run_self_test(void) {
                      term.accent_rgb[1] == 0xab && term.accent_rgb[2] == 0x34,
                  "OSC accent colour");
   term.accent_dirty = 0;
+
+  /* OSC artwork overlays: binary grid decode, validation, and clearing. */
+  {
+    uint8_t grid_bytes[] = {
+      0, 2, 0, 1, /* columns = 2, rows = 1 */
+      255, 0, 0, 'A',
+      0, 255, 0, 'B',
+    };
+    gchar *b64 = g_base64_encode(grid_bytes, sizeof(grid_bytes));
+    gchar *seq = g_strdup_printf("\x1b]777;art=banner;3;4;20;6;%s\x07", b64);
+    terminal_feed(&term, (const uint8_t *)seq, strlen(seq));
+    g_free(seq);
+    g_free(b64);
+    SELFTEST_CHECK(term.art[0].active && term.art[0].columns == 2 && term.art[0].rows == 1,
+                   "OSC art grid decode");
+    SELFTEST_CHECK(term.art[0].col == 3 && term.art[0].row == 4 && term.art[0].width == 20 &&
+                       term.art[0].height == 6,
+                   "OSC art rect");
+    SELFTEST_CHECK(term.art[0].cells != NULL && term.art[0].cells[0] == 255 &&
+                       term.art[0].cells[2] == 0 && term.art[0].cells[3] == 'A',
+                   "OSC art cell payload");
+    SELFTEST_CHECK(term.art[0].cells[7] == 'B', "OSC art second cell");
+    terminal_feed(&term, (const uint8_t *)"\x1b]777;art=clear;banner\x07",
+                  strlen("\x1b]777;art=clear;banner\x07"));
+    SELFTEST_CHECK(!term.art[0].active, "OSC art slot clear");
+
+    /* Invalid payloads are ignored without disturbing existing art. */
+    terminal_feed(&term, (const uint8_t *)"\x1b]777;art=poster;0;0;10;4;AAAA\x07",
+                  strlen("\x1b]777;art=poster;0;0;10;4;AAAA\x07"));
+    SELFTEST_CHECK(!term.art[1].active, "invalid OSC art payload ignored");
+
+    /* Overlay payload split across two writes is buffered. */
+    gchar *big = g_base64_encode(grid_bytes, sizeof(grid_bytes));
+    gchar *seq2 = g_strdup_printf("\x1b]777;art=poster;1;2;8;3;%s\x1b\\", big);
+    size_t seq2_len = strlen(seq2);
+    size_t split = seq2_len / 2;
+    terminal_feed(&term, (const uint8_t *)seq2, split);
+    SELFTEST_CHECK(!term.art[1].active, "split OSC art waits for terminator");
+    terminal_feed(&term, (const uint8_t *)seq2 + split, seq2_len - split);
+    SELFTEST_CHECK(term.art[1].active && term.art[1].columns == 2, "split OSC art decoded");
+    g_free(seq2);
+    g_free(big);
+
+    /* Leaving the alternate screen clears overlays. */
+    terminal_feed(&term, (const uint8_t *)"\x1b[?1049h", strlen("\x1b[?1049h"));
+    SELFTEST_CHECK(!term.art[0].active && !term.art[1].active, "alternate screen clears overlays");
+  }
 
   /* Mouse reporting modes. */
   SELFTEST_CHECK(!term.mouse_1000 && !term.mouse_1006, "mouse modes start off");

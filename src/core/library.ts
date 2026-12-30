@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizeAppId, readSteamAppIdFile } from './appid.js';
 import { LauncherError } from './errors.js';
 import { ensureLayout, type AppPaths } from './paths.js';
 import { ensurePrefixDir, normalizePrefixName } from './prefix-store.js';
@@ -25,6 +26,8 @@ export interface Game {
   proton: string | null;
   /** Arguments always passed to the game before ad-hoc arguments. */
   args: string[];
+  /** Optional numeric App ID used to fetch poster/banner artwork. */
+  appId: string | null;
   addedAt: string;
   lastPlayedAt: string | null;
   playCount: number;
@@ -53,6 +56,7 @@ function sanitizeGame(raw: unknown): Game | null {
     prefix: typeof record.prefix === 'string' && record.prefix ? record.prefix : record.id,
     proton: typeof record.proton === 'string' && record.proton.trim() ? record.proton.trim() : null,
     args: Array.isArray(record.args) ? record.args.filter((arg): arg is string => typeof arg === 'string') : [],
+    appId: normalizeAppId(typeof record.appId === 'string' ? record.appId : null),
     addedAt: typeof record.addedAt === 'string' ? record.addedAt : nowIso(),
     lastPlayedAt: typeof record.lastPlayedAt === 'string' ? record.lastPlayedAt : null,
     playCount: typeof record.playCount === 'number' && Number.isFinite(record.playCount) ? record.playCount : 0,
@@ -189,6 +193,7 @@ export interface AddGameOptions {
   prefix?: string;
   proton?: string | null;
   args?: string[];
+  appId?: string | null;
 }
 
 export interface AddGameResult {
@@ -251,6 +256,24 @@ export function addGame(
   const name = explicitName || uniqueName(library, baseName);
   const id = uniqueGameId(library, name);
 
+  let appId: string | null;
+  if (options.appId !== undefined) {
+    if (options.appId === null || !options.appId.trim()) {
+      appId = null;
+    } else {
+      appId = normalizeAppId(options.appId);
+      if (!appId) {
+        throw new LauncherError(`Invalid Steam App ID "${options.appId.trim()}".`, {
+          hint: 'Use digits only, for example 242920.',
+        });
+      }
+    }
+  } else {
+    // Read-only lookup of steam_appid.txt beside the executable; files are never written.
+    const fileCheck = readSteamAppIdFile(absolute);
+    appId = fileCheck.status === 'valid' ? fileCheck.appId : null;
+  }
+
   // Allow sharing an existing prefix by name, or create a fresh prefix named after the game.
   const prefix = options.prefix?.trim() ? normalizePrefixName(options.prefix) : id;
   const prefixResult = ensurePrefixDir(paths, prefix);
@@ -262,6 +285,7 @@ export function addGame(
     prefix: prefixResult.name,
     proton: options.proton?.trim() ? options.proton.trim() : null,
     args: options.args ? [...options.args] : [],
+    appId,
     addedAt: nowIso(),
     lastPlayedAt: null,
     playCount: 0,
@@ -276,9 +300,23 @@ export interface EditGamePatch {
   name?: string;
   proton?: string | null;
   args?: string[];
+  appId?: string | null;
 }
 
 export function editGame(library: Library, game: Game, patch: EditGamePatch): Game {
+  if (patch.appId !== undefined) {
+    if (patch.appId === null || !patch.appId.trim()) {
+      game.appId = null;
+    } else {
+      const appId = normalizeAppId(patch.appId);
+      if (!appId) {
+        throw new LauncherError(`Invalid Steam App ID "${patch.appId.trim()}".`, {
+          hint: 'Use digits only, for example 242920.',
+        });
+      }
+      game.appId = appId;
+    }
+  }
   if (patch.name !== undefined) {
     const name = patch.name.trim();
     if (!name) throw new LauncherError('Game name cannot be empty.');
