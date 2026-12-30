@@ -124,7 +124,7 @@ is called with `stdio: 'ignore'` and an `AbortSignal`, the game starts in its ow
 process group, a live in-TUI running frame shows the full-width banner and
 repaints an elapsed clock while the child runs, and an in-TUI result summary
 replaces the old terminal handoff and canonical-mode Enter prompt. Pressing `x`
-(or clicking the footer hint) aborts the signal, which sends SIGTERM to the
+or `Ctrl+C` (or clicking the footer hint) aborts the signal, which sends SIGTERM to the
 game's process group and escalates to SIGKILL after a grace period; the summary
 then reports that the game was stopped from the launcher. The TUI palette is pure black
 (`#000000`) with blush `#ffafd7`, rose `#ffd7d7`, and cream `#ffffd7` accents by
@@ -177,7 +177,7 @@ Game artwork is optional and entirely non-blocking; no launch path depends on it
    and 12 body rows), a compact placeholder when art is missing, and degrades to
    the plain menu on small terminals. The in-TUI launch wait screen shows a
    full-width banner above the running status while the game runs, with an
-   `x exit game` hint to stop the game from the launcher. Inline
+   `x / ctrl+c exit game` hint to stop the game from the launcher. Inline
    terminals use grouped 24-bit SGR with a plain fallback when colour is
    disabled. In the native GTK window with colour enabled, the TUI reserves the
    poster or banner rectangle with spaces, computes the fitted size, and sends

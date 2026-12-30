@@ -23,7 +23,7 @@ import {
 } from './widgets.js';
 
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-const LAUNCH_HINTS: Hint[] = [{ key: 'x', label: 'exit game' }];
+const LAUNCH_HINTS: Hint[] = [{ key: 'x / ctrl+c', label: 'exit game' }];
 const STOPPING_HINTS: Hint[] = [{ key: '…', label: 'stopping game' }];
 
 function centerStyled(line: string, width: number): string {
@@ -50,7 +50,7 @@ export function buildLaunchFrame(
   const statusLead = stopping
     ? `${t.peach('■')} ${t.boldText(`Stopping ${plan.game.name}`)}`
     : `${t.mint(spinner)} ${t.boldText(`Running ${plan.game.name}`)}`;
-  const statusTail = stopping ? 'closing the game process' : 'press x to exit the game';
+  const statusTail = stopping ? 'closing the game process' : 'press x or Ctrl+C to exit the game';
   const infoLines: string[] = [
     `${statusLead}  ${t.faint('·')}  ${t.soft('Elapsed')} ${t.mintSoft(elapsed)}  ${t.faint('·')}  ${t.muted(statusTail)}`,
     `${t.muted('runtime')} ${t.soft(plan.protonTag)}  ${t.faint('·')}  ${t.muted('prefix')} ${t.soft(plan.prefixName)}  ${t.faint('·')}  ${t.muted('exe')} ${t.faint(middlePath(plan.exe, pathWidth))}`,

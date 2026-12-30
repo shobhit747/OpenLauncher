@@ -84,8 +84,8 @@ build/openlauncher-window --self-test
   placeholders and remain non-fatal. Converter output is 400 columns (banner) /
   200 (poster); narrower cached HTML is stale and regenerated. Menus use the
   poster; the launch wait screen shows the full-width banner and lets the user
-  stop the game from the launcher with `x` (SIGTERM then SIGKILL on its process
-  group).
+  stop the game from the launcher with `x` or `Ctrl+C` (SIGTERM then SIGKILL on
+  its process group).
 - Native-window artwork fidelity relies on `OSC 777;art=` overlays painted with a
   smaller Pango font in `native/window.c`; inline `--tui`, `NO_COLOR`, missing
   grids, and small terminals keep the cell-based SGR/placeholder path. Keep the

@@ -1013,8 +1013,8 @@ describe('launch wait screen banner', () => {
       assert.deepEqual(inline.overlays, []);
       assert.ok(inline.frame.includes('x'.repeat(104)), 'banner should span the content width');
       assert.match(inline.frame, /Running Demo/);
-      assert.match(inline.frame, /press x to exit the game/);
-      assert.match(inline.frame, /x exit game/);
+      assert.match(inline.frame, /press x or Ctrl\+C to exit the game/);
+      assert.match(inline.frame, /x \/ ctrl\+c exit game/);
 
       const stopping = withColor(false, () =>
         buildLaunchFrame(new FakeSession(110, 30, []), TEST_CHROME, plan, Date.now(), 0, provider, true),
@@ -1089,7 +1089,7 @@ describe('launch wait screen banner', () => {
       const childPid = Number(fs.readFileSync(childPidFile, 'utf8').trim());
       assert.ok(childPid > 0);
       assert.ok(session.frames.some((frame) => /Running Hold Game/.test(frame)));
-      assert.ok(session.frames.some((frame) => /x exit game/.test(frame)));
+      assert.ok(session.frames.some((frame) => /x \/ ctrl\+c exit game/.test(frame)));
 
       session.emit(keyEvent('x'));
       const outcome = await pending;
