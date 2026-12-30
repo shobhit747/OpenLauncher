@@ -467,6 +467,9 @@ export function exitSummaryLines(result: LaunchResult, width = contentWidth()): 
   const name = result.plan.game.name;
   if (result.dryRun) return [];
   const elapsed = formatElapsed(result.durationMs);
+  if (result.stoppedByLauncher) {
+    return [`  ${t.peach('■')}  ${t.soft(`${name} stopped from launcher`)} ${t.muted(`· ${elapsed}`)}`];
+  }
   if (result.signal) {
     return [`  ${t.peach('■')}  ${t.soft(`${name} stopped by ${result.signal}`)} ${t.muted(`· ${elapsed}`)}`];
   }

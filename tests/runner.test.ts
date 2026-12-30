@@ -24,6 +24,15 @@ set -u
   printf 'PROTON_LOG:%s\\n' "\${PROTON_LOG:-unset}"
   printf 'PROTON_LOG_DIR:%s\\n' "\${PROTON_LOG_DIR:-unset}"
 } > "$OL_TEST_CAPTURE"
+if [ -n "\${OL_TEST_IGNORE_TERM:-}" ]; then
+  trap '' TERM
+fi
+if [ -n "\${OL_TEST_HOLD:-}" ]; then
+  sleep 30 &
+  child=$!
+  printf '%s\n' "$child" > "$OL_TEST_CHILD_PID_FILE"
+  wait "$child"
+fi
 if [ -n "\${OL_TEST_SIGNAL:-}" ]; then
   kill -s "\${OL_TEST_SIGNAL}" $$
   sleep 1
@@ -56,6 +65,31 @@ function capture(file: string): Map<string, string[]> {
 
 function first(map: Map<string, string[]>, key: string): string {
   return map.get(key)?.[0] ?? '';
+}
+
+async function waitForFile(file: string, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!fs.existsSync(file)) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${file}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+}
+
+async function waitForProcessExit(pid: number, timeoutMs = 2000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (isProcessAlive(pid)) {
+    if (Date.now() > deadline) throw new Error(`Process ${pid} is still alive`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }
 
 describe('launching games through Proton', () => {
@@ -108,7 +142,14 @@ describe('launching games through Proton', () => {
     config.defaultProton = 'GE-Proton99-01';
     saveConfig(paths, config);
 
-    setEnv({ OL_TEST_CAPTURE: captureFile, OL_TEST_EXIT: '0', OL_TEST_SIGNAL: undefined });
+    setEnv({
+      OL_TEST_CAPTURE: captureFile,
+      OL_TEST_EXIT: '0',
+      OL_TEST_SIGNAL: undefined,
+      OL_TEST_HOLD: undefined,
+      OL_TEST_IGNORE_TERM: undefined,
+      OL_TEST_CHILD_PID_FILE: undefined,
+    });
   });
 
   afterEach(() => {
@@ -193,13 +234,66 @@ describe('launching games through Proton', () => {
     const result = await launchGame(paths, game);
     assert.equal(result.signal, 'SIGTERM');
     assert.equal(result.exitCode, 143);
+    assert.equal(result.stoppedByLauncher, false);
     assert.match(describeLaunchResult(result), /SIGTERM/);
+  });
+
+  it('stops the whole game process group when the launch signal is aborted', async () => {
+    const pidFile = path.join(root, 'child.pid');
+    setEnv({
+      OL_TEST_HOLD: '1',
+      OL_TEST_CHILD_PID_FILE: pidFile,
+      OL_TEST_CAPTURE: captureFile,
+    });
+    const controller = new AbortController();
+    const pending = launchGame(paths, game, { signal: controller.signal, stdio: 'ignore' });
+    await waitForFile(pidFile);
+    const childPid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    assert.ok(childPid > 0);
+    assert.equal(isProcessAlive(childPid), true);
+
+    controller.abort();
+    const result = await pending;
+    assert.equal(result.stoppedByLauncher, true);
+    assert.equal(result.signal, 'SIGTERM');
+    assert.equal(result.exitCode, 143);
+    assert.match(describeLaunchResult(result), /Stopped from launcher/);
+    await waitForProcessExit(childPid);
+    assert.equal(readPrefixLock(paths, 'my-game'), null);
+    assert.equal(loadLibrary(paths).games[0]!.lastExitCode, 143);
+    assert.equal(fs.existsSync(paths.launchLogFile), true);
+  });
+
+  it('force-kills the game process group when it ignores the stop request', async () => {
+    const pidFile = path.join(root, 'child-ignore-term.pid');
+    setEnv({
+      OL_TEST_HOLD: '1',
+      OL_TEST_IGNORE_TERM: '1',
+      OL_TEST_CHILD_PID_FILE: pidFile,
+      OL_TEST_CAPTURE: captureFile,
+    });
+    const controller = new AbortController();
+    const pending = launchGame(paths, game, { signal: controller.signal, stdio: 'ignore' });
+    await waitForFile(pidFile);
+    const childPid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+    assert.ok(childPid > 0);
+
+    const stoppedAt = Date.now();
+    controller.abort();
+    const result = await pending;
+    assert.equal(result.stoppedByLauncher, true);
+    assert.equal(result.signal, 'SIGKILL');
+    assert.equal(result.exitCode, 137);
+    assert.ok(Date.now() - stoppedAt >= 1000, 'should wait for the grace period before SIGKILL');
+    await waitForProcessExit(childPid);
+    assert.equal(readPrefixLock(paths, 'my-game'), null);
   });
 
   it('does not touch locks, stats, or logs on a dry run', async () => {
     const result = await launchGame(paths, game, { dryRun: true });
     assert.equal(result.dryRun, true);
     assert.equal(result.exitCode, 0);
+    assert.equal(result.stoppedByLauncher, false);
     assert.equal(fs.existsSync(captureFile), false);
     assert.equal(readPrefixLock(paths, 'my-game'), null);
     assert.equal(loadLibrary(paths).games[0]!.playCount, 0);

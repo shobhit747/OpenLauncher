@@ -128,6 +128,8 @@ export class TerminalSession {
   private pendingInput = '';
   /** Overlay revisions currently known by the native window helper. */
   private readonly sentOverlayKeys = new Map<ArtOverlaySlot, string>();
+  /** Observers used while a background task owns the screen (for example a launch). */
+  private readonly eventListeners = new Set<(event: TermEvent) => void>();
 
   private readonly onKeypress = (str: string, key?: readline.Key): void => {
     if (!this.active) return;
@@ -256,6 +258,7 @@ export class TerminalSession {
     }
     process.stdin.pause();
     this.sentOverlayKeys.clear();
+    this.eventListeners.clear();
     process.stdout.write(LEAVE_SCREEN);
     this.queue.length = 0;
   }
@@ -275,6 +278,17 @@ export class TerminalSession {
   /** Drop keys typed while a full-screen task or progress view was running. */
   clearQueue(): void {
     this.queue.length = 0;
+  }
+
+  /**
+   * Observe terminal input while an async operation owns the screen. Returns an
+   * unsubscribe callback; queued events are still discarded with clearQueue().
+   */
+  onEvent(listener: (event: TermEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => {
+      this.eventListeners.delete(listener);
+    };
   }
 
   /**
@@ -303,6 +317,7 @@ export class TerminalSession {
   }
 
   private push(event: TermEvent): void {
+    for (const listener of [...this.eventListeners]) listener(event);
     if (this.waiter) {
       const resolve = this.waiter;
       this.waiter = null;

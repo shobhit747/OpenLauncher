@@ -12,10 +12,19 @@ import { type ArtworkProvider, createGameArtworkProvider } from './artwork-ui.js
 import { fitArtworkGrid } from './ascii-art.js';
 import { makeChrome } from './screen-kit.js';
 import { makeCanvas, type Chrome, type TerminalSession } from './terminal.js';
-import { middlePath, t, truncate, visibleLength } from './theme.js';
-import { bodyRow, errorScreen, messageScreen } from './widgets.js';
+import { middlePath, t, truncate, visibleLength, type Hint } from './theme.js';
+import {
+  bodyRow,
+  errorScreen,
+  hintRegions,
+  hitRegionAt,
+  isLeftPress,
+  messageScreen,
+} from './widgets.js';
 
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+const LAUNCH_HINTS: Hint[] = [{ key: 'x', label: 'exit game' }];
+const STOPPING_HINTS: Hint[] = [{ key: '…', label: 'stopping game' }];
 
 function centerStyled(line: string, width: number): string {
   const length = visibleLength(line);
@@ -32,13 +41,18 @@ export function buildLaunchFrame(
   startedAt: number,
   tick: number,
   provider: ArtworkProvider | null = null,
+  stopping = false,
 ): { frame: string; overlays: ArtOverlayFrame[] } {
   const canvas = makeCanvas(session as TerminalSession);
   const spinner = SPINNER[tick % SPINNER.length] ?? '⠋';
   const elapsed = formatElapsed(Date.now() - startedAt);
   const pathWidth = Math.max(16, canvas.width - 52);
+  const statusLead = stopping
+    ? `${t.peach('■')} ${t.boldText(`Stopping ${plan.game.name}`)}`
+    : `${t.mint(spinner)} ${t.boldText(`Running ${plan.game.name}`)}`;
+  const statusTail = stopping ? 'closing the game process' : 'press x to exit the game';
   const infoLines: string[] = [
-    `${t.mint(spinner)} ${t.boldText(`Running ${plan.game.name}`)}  ${t.faint('·')}  ${t.soft('Elapsed')} ${t.mintSoft(elapsed)}  ${t.faint('·')}  ${t.muted('waiting for the game to exit')}`,
+    `${statusLead}  ${t.faint('·')}  ${t.soft('Elapsed')} ${t.mintSoft(elapsed)}  ${t.faint('·')}  ${t.muted(statusTail)}`,
     `${t.muted('runtime')} ${t.soft(plan.protonTag)}  ${t.faint('·')}  ${t.muted('prefix')} ${t.soft(plan.prefixName)}  ${t.faint('·')}  ${t.muted('exe')} ${t.faint(middlePath(plan.exe, pathWidth))}`,
   ];
   if (plan.args.length > 0) {
@@ -94,7 +108,7 @@ export function buildLaunchFrame(
   if (bannerLines && bannerLines.length > 0) body.push(...bannerLines, '');
   body.push(...infoLines);
   return {
-    frame: canvas.compose(chrome, body, [{ key: '…', label: 'game running · the launcher returns when it exits' }]),
+    frame: canvas.compose(chrome, body, stopping ? STOPPING_HINTS : LAUNCH_HINTS),
     overlays: bannerOverlay ? [bannerOverlay] : [],
   };
 }
@@ -106,15 +120,26 @@ async function launchResultScreen(
   result: LaunchResult,
 ): Promise<void> {
   const { plan } = result;
-  const clean = !result.signal && result.exitCode === 0;
-  const title = clean
-    ? `${plan.game.name} closed cleanly`
+  const stoppedByLauncher = Boolean(result.stoppedByLauncher);
+  const clean = !stoppedByLauncher && !result.signal && result.exitCode === 0;
+  const title = stoppedByLauncher
+    ? `${plan.game.name} stopped from launcher`
+    : clean
+      ? `${plan.game.name} closed cleanly`
+      : result.signal
+        ? `${plan.game.name} stopped by ${result.signal}`
+        : `${plan.game.name} exited with code ${result.exitCode}`;
+  const exitValue = stoppedByLauncher
+    ? t.soft('stopped')
     : result.signal
-      ? `${plan.game.name} stopped by ${result.signal}`
-      : `${plan.game.name} exited with code ${result.exitCode}`;
-  const exitValue = result.signal ? t.soft(result.signal) : clean ? t.soft('0') : t.red(String(result.exitCode));
+      ? t.soft(result.signal)
+      : clean
+        ? t.soft('0')
+        : t.red(String(result.exitCode));
   const lines: string[] = [
-    'The launcher stayed active on the TUI while the game ran.',
+    stoppedByLauncher
+      ? 'The launcher stopped the game at your request.'
+      : 'The launcher stayed active on the TUI while the game ran.',
     '',
     `${t.muted('Runtime')} ${t.soft(plan.protonTag)}  ${t.faint('·')}  ${t.muted('Prefix')} ${t.soft(plan.prefixName)}`,
     `${t.muted('Playtime')} ${t.soft(formatElapsed(result.durationMs))}  ${t.faint('·')}  ${t.muted('Exit')} ${exitValue}`,
@@ -170,9 +195,19 @@ export async function launchInteractive(
   const runChrome = makeChrome(paths, { crumb: [...crumb, 'running'] });
   const provider = createGameArtworkProvider(paths, game);
   const startedAt = Date.now();
+  const controller = new AbortController();
+  let stopping = false;
   let tick = 0;
   const paint = (): void => {
-    const { frame, overlays } = buildLaunchFrame(session, runChrome, plan, startedAt, tick, provider);
+    const { frame, overlays } = buildLaunchFrame(
+      session,
+      runChrome,
+      plan,
+      startedAt,
+      tick,
+      provider,
+      stopping,
+    );
     session.writeFrame(frame, overlays);
     tick += 1;
   };
@@ -182,16 +217,47 @@ export async function launchInteractive(
   const timer = setInterval(paint, 160);
   timer.unref?.();
 
+  const stopGame = (): void => {
+    if (stopping) return;
+    stopping = true;
+    controller.abort();
+    paint();
+  };
+
+  const unsubscribe = session.onEvent((event) => {
+    if (event.type === 'resize') {
+      paint();
+      return;
+    }
+    if (stopping) return;
+    if (event.type === 'key') {
+      const key = event.key;
+      const name = key.name.toLowerCase();
+      const text = key.text.trim().toLowerCase();
+      if ((key.ctrl && name === 'c') || name === 'x' || name === 'escape' || name === 'q' || text === 'x') {
+        stopGame();
+      }
+      return;
+    }
+    if (isLeftPress(event.mouse)) {
+      const hits = hintRegions(makeCanvas(session), LAUNCH_HINTS);
+      const hit = hitRegionAt(hits, event.mouse.x, event.mouse.y);
+      if (hit?.id === 'hint:0') stopGame();
+    }
+  });
+
   let result: LaunchResult;
   try {
-    result = await launchGame(paths, game, { stdio: 'ignore' });
+    result = await launchGame(paths, game, { stdio: 'ignore', signal: controller.signal });
   } catch (error) {
     clearInterval(timer);
+    unsubscribe();
     session.clearQueue();
     await errorScreen(session, chrome, toLauncherError(error));
     return { ok: false };
   } finally {
     clearInterval(timer);
+    unsubscribe();
   }
 
   session.clearQueue();

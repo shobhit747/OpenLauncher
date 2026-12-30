@@ -27,6 +27,11 @@ export interface LaunchOptions {
    * over the alternate-screen interface.
    */
   stdio?: 'inherit' | 'ignore';
+  /**
+   * Abort to stop the launched game from the launcher. The game is started in
+   * its own process group so Proton and the game can be terminated together.
+   */
+  signal?: AbortSignal;
 }
 
 export interface LaunchPlan {
@@ -54,7 +59,12 @@ export interface LaunchResult {
   durationMs: number;
   dryRun: boolean;
   launchedAt: string;
+  /** True when the launcher stopped the game at the user's request. */
+  stoppedByLauncher?: boolean;
 }
+
+/** Time to let the game close before the launcher force-kills its process group. */
+const STOP_GRACE_MS = 1500;
 
 export function buildLaunchPlan(paths: AppPaths, game: Game, options: LaunchOptions = {}): LaunchPlan {
   const config = loadConfig(paths);
@@ -188,7 +198,15 @@ export async function launchGame(paths: AppPaths, game: Game, options: LaunchOpt
   const launchedAt = nowIso();
 
   if (plan.dryRun) {
-    return { plan, exitCode: 0, signal: null, durationMs: 0, dryRun: true, launchedAt };
+    return {
+      plan,
+      exitCode: 0,
+      signal: null,
+      durationMs: 0,
+      dryRun: true,
+      launchedAt,
+      stoppedByLauncher: false,
+    };
   }
 
   const releaseLock = acquirePrefixLock(paths, plan.prefixName, game.id);
@@ -198,6 +216,10 @@ export async function launchGame(paths: AppPaths, game: Game, options: LaunchOpt
   let exitCode = 1;
   let signal: NodeJS.Signals | null = null;
   let started = false;
+  let stopRequested = false;
+  let stoppedByLauncher = false;
+  let forceKillTimer: NodeJS.Timeout | null = null;
+  let onAbort: (() => void) | null = null;
   // Ctrl+C in a terminal is delivered to the whole foreground process group. Keep
   // the launcher alive so it can wait for Proton to exit, record stats, and clean
   // up the prefix lock; the child still receives SIGINT with its default action.
@@ -205,11 +227,52 @@ export async function launchGame(paths: AppPaths, game: Game, options: LaunchOpt
   process.on('SIGINT', whileGameRuns);
 
   try {
+    const detached = Boolean(options.signal);
     const child = spawn(plan.protonPath, ['waitforexitandrun', plan.exe, ...plan.args], {
       cwd: plan.cwd,
       env: plan.env,
       stdio: options.stdio === 'ignore' ? 'ignore' : 'inherit',
+      detached,
     });
+
+    const signalGame = (sig: NodeJS.Signals): void => {
+      if (child.pid === undefined) return;
+      if (detached) {
+        try {
+          process.kill(-child.pid, sig);
+          return;
+        } catch {
+          // Fall back to signalling just Proton if the process group is gone.
+        }
+      }
+      try {
+        child.kill(sig);
+      } catch {
+        // The child may have exited between the check and the signal.
+      }
+    };
+
+    const sendStopSignals = (): void => {
+      signalGame('SIGTERM');
+      if (forceKillTimer) clearTimeout(forceKillTimer);
+      forceKillTimer = setTimeout(() => {
+        signalGame('SIGKILL');
+      }, STOP_GRACE_MS);
+      forceKillTimer.unref?.();
+    };
+
+    const requestStop = (): void => {
+      if (stopRequested) return;
+      stopRequested = true;
+      stoppedByLauncher = true;
+      if (started) sendStopSignals();
+    };
+
+    if (options.signal) {
+      onAbort = requestStop;
+      if (options.signal.aborted) requestStop();
+      else options.signal.addEventListener('abort', onAbort, { once: true });
+    }
 
     type Outcome = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
     const outcome = await new Promise<Outcome>((resolve) => {
@@ -217,6 +280,7 @@ export async function launchGame(paths: AppPaths, game: Game, options: LaunchOpt
       child.once('spawn', () => {
         started = true;
         recordLaunchStart(paths, plan, launchedAt);
+        if (stopRequested) sendStopSignals();
       });
       child.once('error', (err) => {
         if (settled) return;
@@ -254,8 +318,11 @@ export async function launchGame(paths: AppPaths, game: Game, options: LaunchOpt
       durationMs: Date.now() - startedAt,
       dryRun: false,
       launchedAt,
+      stoppedByLauncher,
     };
   } finally {
+    if (forceKillTimer) clearTimeout(forceKillTimer);
+    if (onAbort) options.signal?.removeEventListener('abort', onAbort);
     process.off('SIGINT', whileGameRuns);
     const durationMs = Date.now() - startedAt;
     if (started) recordLaunchEnd(paths, plan, exitCode, durationMs);
@@ -266,6 +333,7 @@ export async function launchGame(paths: AppPaths, game: Game, options: LaunchOpt
 
 export function describeLaunchResult(result: LaunchResult): string {
   if (result.dryRun) return 'Dry run — nothing was launched.';
+  if (result.stoppedByLauncher) return `Stopped from launcher after ${formatPlaytime(result.durationMs / 1000)}.`;
   if (result.signal) return `Stopped by ${result.signal} after ${formatPlaytime(result.durationMs / 1000)}.`;
   if (result.exitCode === 0) return `Closed cleanly after ${formatPlaytime(result.durationMs / 1000)}.`;
   return `Exited with code ${result.exitCode} after ${formatPlaytime(result.durationMs / 1000)}.`;

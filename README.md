@@ -114,8 +114,11 @@ Both modes share the same controls:
   placeholder.
 - Starting a game keeps the TUI active on the alternate screen: a live running
   view shows a full-width banner above the runtime, prefix, executable and
-  elapsed time while Proton's stdio stays detached from the terminal. When the game exits, an in-TUI result
-  summary appears and Enter returns to the screen you launched from.
+  elapsed time while Proton's stdio stays detached from the terminal. Press `x`
+  (or click the `exit game` footer hint) to stop the game from the launcher; the
+  launcher sends SIGTERM to the game's process group and force-kills it after a
+  short grace period if needed. When the game exits an in-TUI result summary
+  appears and Enter returns to the screen you launched from.
 - Confirmation prompts like deleting a prefix or removing a runtime require `y`.
 - The TUI has generous margins on all four screen edges, redraws cleanly on
   terminal or window resize, and restores the cursor, mouse reporting and

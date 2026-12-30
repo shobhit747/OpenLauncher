@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { loadConfig, saveConfig } from '../src/core/config.js';
 import {
   appIdValidationError,
   normalizeAppId,
@@ -58,7 +59,7 @@ import {
   createGameArtworkProvider,
   describeGameArtwork,
 } from '../src/ui/artwork-ui.js';
-import { buildLaunchFrame } from '../src/ui/launch-flow.js';
+import { buildLaunchFrame, launchInteractive } from '../src/ui/launch-flow.js';
 import { runLibraryScreen } from '../src/ui/library-screen.js';
 import type { Chrome, TermEvent, TerminalSession } from '../src/ui/terminal.js';
 import { configureColor } from '../src/ui/theme.js';
@@ -103,6 +104,7 @@ class FakeSession {
   readonly rows: number;
   readonly columns: number;
   private readonly events: TermEvent[];
+  private readonly listeners = new Set<(event: TermEvent) => void>();
 
   constructor(columns: number, rows: number, events: TermEvent[]) {
     this.columns = columns;
@@ -117,6 +119,17 @@ class FakeSession {
 
   clearQueue(): void {
     this.cleared += 1;
+  }
+
+  onEvent(listener: (event: TermEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  emit(event: TermEvent): void {
+    for (const listener of [...this.listeners]) listener(event);
   }
 
   async nextEvent(): Promise<TermEvent> {
@@ -1000,7 +1013,15 @@ describe('launch wait screen banner', () => {
       assert.deepEqual(inline.overlays, []);
       assert.ok(inline.frame.includes('x'.repeat(104)), 'banner should span the content width');
       assert.match(inline.frame, /Running Demo/);
-      assert.match(inline.frame, /waiting for the game to exit/);
+      assert.match(inline.frame, /press x to exit the game/);
+      assert.match(inline.frame, /x exit game/);
+
+      const stopping = withColor(false, () =>
+        buildLaunchFrame(new FakeSession(110, 30, []), TEST_CHROME, plan, Date.now(), 0, provider, true),
+      );
+      assert.match(stopping.frame, /Stopping Demo/);
+      assert.match(stopping.frame, /closing the game process/);
+      assert.match(stopping.frame, /stopping game/);
 
       process.env.OPENLAUNCHER_WINDOW_HOST = '1';
       delete process.env.NO_COLOR;
@@ -1024,6 +1045,66 @@ describe('launch wait screen banner', () => {
       );
       assert.equal(native.frame.includes('x'.repeat(104)), false);
       assert.match(native.frame, /Running Demo/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('stops the running game from the TUI with x and returns a stopped summary', async () => {
+    const root = makeRoot();
+    try {
+      const paths = getPaths(root);
+      ensureLayout(paths);
+      const exe = path.join(root, 'Games', 'Hold Game', 'HoldGame.exe');
+      writeExe(exe);
+      const library = loadLibrary(paths);
+      const { game } = addGame(paths, library, exe, { name: 'Hold Game' }, root, paths.defaultGamesDir);
+      saveLibrary(paths, library);
+
+      const protonDir = path.join(paths.protonDir, 'GE-Proton99-01');
+      fs.mkdirSync(protonDir, { recursive: true });
+      const childPidFile = path.join(root, 'hold-child.pid');
+      const proton = path.join(protonDir, 'proton');
+      fs.writeFileSync(
+        proton,
+        `#!/usr/bin/env bash\nsleep 30 &\nchild=$!\nprintf '%s\\n' "$child" > "${childPidFile}"\nwait "$child"\n`,
+      );
+      fs.chmodSync(proton, 0o755);
+      const config = loadConfig(paths);
+      config.defaultProton = 'GE-Proton99-01';
+      saveConfig(paths, config);
+
+      const session = new FakeSession(110, 30, [keyEvent('return')]);
+      const pending = launchInteractive(
+        session as unknown as TerminalSession,
+        paths,
+        game.id,
+        ['Library', 'Hold Game'],
+      );
+      const deadline = Date.now() + 3000;
+      while (!fs.existsSync(childPidFile)) {
+        if (Date.now() > deadline) throw new Error('Timed out waiting for the held game process');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const childPid = Number(fs.readFileSync(childPidFile, 'utf8').trim());
+      assert.ok(childPid > 0);
+      assert.ok(session.frames.some((frame) => /Running Hold Game/.test(frame)));
+      assert.ok(session.frames.some((frame) => /x exit game/.test(frame)));
+
+      session.emit(keyEvent('x'));
+      const outcome = await pending;
+      assert.equal(outcome.ok, true);
+      assert.equal(outcome.exitCode, 143);
+      assert.ok(session.frames.some((frame) => /Stopping Hold Game/.test(frame)));
+      assert.ok(session.frames.some((frame) => /Hold Game stopped from launcher/.test(frame)));
+      assert.ok(session.frames.some((frame) => /The launcher stopped the game at your request/.test(frame)));
+      assert.equal(fs.existsSync(childPidFile), true);
+      try {
+        process.kill(childPid, 0);
+        assert.fail('held game process should have been stopped');
+      } catch (error) {
+        assert.equal((error as NodeJS.ErrnoException).code, 'ESRCH');
+      }
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
