@@ -127,12 +127,14 @@ replaces the old terminal handoff and canonical-mode Enter prompt. Pressing `x`
 or `Ctrl+C` (or clicking the footer hint) aborts the signal, which sends SIGTERM to the
 game's process group and escalates to SIGKILL after a grace period; the summary
 then reports that the game was stopped from the launcher. The TUI palette is pure black
-(`#000000`) with blush `#ffafd7`, rose `#ffd7d7`, and cream `#ffffd7` accents by
-default, emitted as 24-bit SGR colours. A custom accent stored in
+(`#000000`) with rose `#fb7185` / `#fda4af` / `#be123c` accents, warm-neutral
+greys (`#f4f4f5`, `#a1a1aa`, `#5c5c66`, `#26262b`, `#0c0c0e`), and semantic
+success `#34d399`, warning `#fbbf24`, danger `#f87171`, and info `#93c5fd`
+colours by default, emitted as 24-bit SGR colours. A custom accent stored in
 `data/config.json` (`accentColor`) drives `derivePalette()`: the accent and pale
 text family are mixed from the chosen hue while the canvas, neutral grays,
-surfaces, borders, and error red remain fixed. Every full-screen and static
-layout keeps a margin around the outer screen edges.
+surfaces, borders, and semantic status colours remain fixed. Every full-screen
+and static layout keeps a margin around the outer screen edges.
 Mouse support uses SGR reporting (`1000` + `1006`) enabled with the alternate
 screen and disabled on leave; raw input is filtered before keypress decoding so
 keyboard handling is unchanged, while widgets expose invisible hit regions for
@@ -208,7 +210,7 @@ The host (`src/ui/window-host.ts`) locates the helper (`OPENLAUNCHER_WINDOW_HELP
 then the embedded `openlauncher-window` SEA asset extracted to
 `data/cache/window-host/<digest>/`, then `build/openlauncher-window` in source
 checkouts), spawns it detached with `OPENLAUNCHER_HOME`, `OPENLAUNCHER_ACCENT` (the
-configured accent or the blush default), and the resolved `NO_COLOR` setting,
+configured accent or the rose default), and the resolved `NO_COLOR` setting,
 and waits up to 15 seconds for `READY` on stdout. The child also emits an
 `OSC 777;accent=<hex>` sequence when the accent changes, which the helper uses
 to repaint its header diamond live while the picker previews colours. The helper

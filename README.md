@@ -8,9 +8,9 @@ and launches games directly.
 - **Portable single-folder layout** — games, runtimes, prefixes, settings, logs
   and caches all live under one root directory.
 - **Interactive TUI + scriptable CLI** — a pure-black, minimal terminal interface
-  with blush, rose, and cream accents by default (or a custom `#rrggbb` accent
-  and matching text family) that can run in its own native desktop window, plus
-  subcommands that work in scripts and non-TTY shells.
+  with rose accents and warm-neutral greys by default (or a custom `#rrggbb`
+  accent and matching text family) that can run in its own native desktop
+  window, plus subcommands that work in scripts and non-TTY shells.
 - **Proton-GE manager** — browse, download, SHA-512 verify, install, pin, and
   remove GE-Proton builds from the official GitHub releases feed.
 - **Prefix management** — one prefix per game by default, or share a prefix
@@ -278,8 +278,9 @@ openlauncher version
   their absolute paths, so changing the lookup folder never moves or breaks them.
 - `settings accent` stores a custom accent colour (`#rgb` or `#rrggbb`, with or
   without `#`) in `data/config.json`. The accent and pale text family follow the
-  chosen hue while the pure-black canvas, neutral borders and surfaces, and error
-  red stay fixed. `reset-accent` restores the built-in blush palette.
+  chosen hue while the pure-black canvas, neutral borders and surfaces, and
+  semantic status colours stay fixed. `reset-accent` restores the built-in rose
+  palette.
 - In the interactive Settings screen, **Change accent colour…** opens a live
   in-TUI picker: type a hex code or use the hue strip, saturation/brightness
   grid, arrow keys (`↑↓←→` shade, `h`/`l` hue), `r` to reset, `Enter` to save,
@@ -368,7 +369,8 @@ does not patch or redistribute Proton.
 - Interactive screens are implemented with a small custom terminal toolkit
   (`src/ui/terminal.ts`, `widgets.ts`, `theme.ts`) — alternate screen, raw key
   parsing, resize-aware full-frame rendering, and internal 24-bit SGR styling on
-  a pure black canvas with blush (`#ffafd7`), rose, and cream accents. Hex and
+  a pure black canvas with rose (`#fb7185`) accents, warm-neutral greys, and
+  semantic success, warning, danger, and info colours. Hex and
   HSV helpers, contrast checks, and ANSI-aware truncation live in
   `src/core/color.ts`; the picker is `src/ui/accent-picker.ts`.
 - The native window is a small C helper (`native/window.c`) using GTK 3,

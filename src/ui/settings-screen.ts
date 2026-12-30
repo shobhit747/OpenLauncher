@@ -25,7 +25,7 @@ import {
 } from './widgets.js';
 
 function doctorIcon(check: DoctorCheck): string {
-  if (check.status === 'ok') return t.mint('✓');
+  if (check.status === 'ok') return t.green('✓');
   if (check.status === 'warn') return t.yellow('!');
   return t.red('✕');
 }
@@ -98,12 +98,12 @@ export async function runSettingsScreen(session: TerminalSession, paths: AppPath
       {
         value: 'accent',
         label: 'Change accent colour…',
-        hint: config.accentColor ? `Currently ${config.accentColor}` : 'Blush default; opens the live colour picker',
+        hint: config.accentColor ? `Currently ${config.accentColor}` : 'Rose default; opens the live colour picker',
       },
       {
         value: 'reset-accent',
         label: 'Reset accent colour',
-        hint: `Back to the built-in blush palette (${DEFAULT_ACCENT})`,
+        hint: `Back to the built-in rose palette (${DEFAULT_ACCENT})`,
         disabled: config.accentColor === null,
       },
       { value: 'sep2', label: '', separator: true },

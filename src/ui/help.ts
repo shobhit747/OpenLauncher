@@ -522,7 +522,7 @@ const SPECS: Record<string, HelpSpec> = {
           ['games-dir <path>', 'Change the game lookup folder (created if missing)'],
           ['reset-games-dir', 'Point the lookup folder back to <root>/Games'],
           ['accent <#rrggbb>', 'Set the accent and text colour family (also accepts #rgb)'],
-          ['reset-accent', 'Restore the built-in blush accent and cream text'],
+          ['reset-accent', 'Restore the built-in rose accent and warm-neutral text'],
         ],
       },
       {
@@ -535,7 +535,7 @@ const SPECS: Record<string, HelpSpec> = {
           'In the interactive Settings screen, Change accent colour opens a live picker with',
           'a hue strip, a saturation/brightness grid, and a typeable hex field. The chosen',
           'colour changes the accent and pale text family; the black canvas, neutral borders,',
-          'and error red stay fixed. Poor contrast on black is allowed but warned about.',
+          'and semantic status colours stay fixed. Poor contrast on black is allowed but warned about.',
         ],
       },
     ],
@@ -591,7 +591,7 @@ const SPECS: Record<string, HelpSpec> = {
         heading: 'Notes',
         paragraphs: [
           'The chosen value is stored in data/config.json as accentColor. The pure-black',
-          'canvas, neutral borders and surfaces, and error red remain fixed. Very dark or',
+          'canvas, neutral borders and surfaces, and status colours remain fixed. Very dark or',
           'low-contrast accents are accepted; the interactive picker warns about contrast.',
         ],
       },
@@ -601,7 +601,7 @@ const SPECS: Record<string, HelpSpec> = {
 
   'settings reset-accent': {
     title: 'settings reset-accent',
-    summary: 'Restore the built-in blush accent and cream text palette.',
+    summary: 'Restore the built-in rose accent and warm-neutral text palette.',
     usage: ['openlauncher settings reset-accent'],
     sections: [
       {

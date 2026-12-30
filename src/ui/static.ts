@@ -321,7 +321,7 @@ export function renderPrefixList(allPrefixes: PrefixInfo[], width = contentWidth
   for (const prefix of prefixes) {
     let state = '';
     if (prefix.lockedBy) state = t.peach('● in use');
-    else if (prefix.initialized) state = t.mint('● initialized');
+    else if (prefix.initialized) state = t.green('● initialized');
     else if (prefix.exists) state = t.muted('○ empty');
     const gamesCell = prefix.gameIds.length === 0 ? t.faint('0') : t.soft(String(prefix.gameIds.length));
     const row = [
@@ -403,7 +403,7 @@ export function renderDoctor(checks: DoctorCheck[], width = contentWidth()): str
   const labelWidth = Math.min(20, Math.max(12, ...checks.map((check) => check.label.length)));
   for (const check of checks) {
     const icon =
-      check.status === 'ok' ? t.mint('✓') : check.status === 'warn' ? t.yellow('!') : t.red('✕');
+      check.status === 'ok' ? t.green('✓') : check.status === 'warn' ? t.yellow('!') : t.red('✕');
     lines.push(`  ${icon}  ${fit(t.soft(check.label), labelWidth)}  ${t.muted(check.detail)}`);
     if (check.hint) lines.push(`     ${' '.repeat(labelWidth)}  ${t.faint(check.hint)}`);
   }
@@ -474,7 +474,7 @@ export function exitSummaryLines(result: LaunchResult, width = contentWidth()): 
     return [`  ${t.peach('■')}  ${t.soft(`${name} stopped by ${result.signal}`)} ${t.muted(`· ${elapsed}`)}`];
   }
   if (result.exitCode === 0) {
-    return [`  ${t.mint('✓')}  ${t.soft(`${name} closed cleanly`)} ${t.muted(`· ${elapsed}`)}`];
+    return [`  ${t.green('✓')}  ${t.soft(`${name} closed cleanly`)} ${t.muted(`· ${elapsed}`)}`];
   }
   return [
     `  ${t.red('✕')}  ${t.soft(`${name} exited with code ${result.exitCode}`)} ${t.muted(`· ${elapsed}`)}`,
@@ -502,7 +502,7 @@ export function printError(error: { message: string; hint?: string }): void {
 
 export function printSuccess(title: string, lines: string[] = []): void {
   const width = contentWidth();
-  const out: string[] = ['', `  ${t.mint('✓')}  ${t.boldText(title)}`];
+  const out: string[] = ['', `  ${t.green('✓')}  ${t.boldText(title)}`];
   for (const line of lines) out.push(`     ${line}`);
   out.push(`  ${t.border('─'.repeat(Math.min(width - 2, 64)))}`);
   process.stdout.write(`${withScreenMargin(out.join('\n'))}\n`);
@@ -567,7 +567,7 @@ export class ConsoleInstallerReporter {
       if (!this.tty) return;
       if (progress.verified) {
         this.clearLine();
-        this.writeLine(`${t.mint('✓')} ${t.soft('Downloaded and verified SHA-512 checksum')}`);
+        this.writeLine(`${t.green('✓')} ${t.soft('Downloaded and verified SHA-512 checksum')}`);
         this.verifiedPrinted = true;
         this.hadLine = false;
       }
@@ -577,7 +577,7 @@ export class ConsoleInstallerReporter {
       if (!this.tty) return;
       this.clearLine();
       if (!this.verifiedPrinted) {
-        this.writeLine(`${t.mint('✓')} ${t.soft('Downloaded')} ${t.muted('(no checksum published for this build)')}\n`);
+        this.writeLine(`${t.green('✓')} ${t.soft('Downloaded')} ${t.muted('(no checksum published for this build)')}\n`);
         this.verifiedPrinted = true;
       }
       this.startSpinner(`Extracting ${this.assetName}…`);

@@ -25,7 +25,7 @@ import {
 
 function prefixStateText(prefix: PrefixInfo): string {
   if (prefix.lockedBy) return t.peach(`● in use by ${prefix.lockedBy.gameId}`);
-  if (prefix.initialized) return t.mint('● initialized');
+  if (prefix.initialized) return t.green('● initialized');
   if (prefix.exists) return t.muted('○ empty');
   return '';
 }

@@ -8,40 +8,57 @@ import {
   stripAnsi as stripAnsiCodes,
 } from '../core/color.js';
 
+/** Roles for the default rose accent, warm-neutral greys, and status colours. */
+const ROSE_PALETTE = {
+  canvas: '#000000',
+  surface: '#0c0c0e',
+  highlight: '#0c0c0e',
+  border: '#26262b',
+  text: '#f4f4f5',
+  soft: '#a1a1aa',
+  muted: '#5c5c66',
+  accent: '#fb7185',
+  accentSoft: '#fda4af',
+  accentDeep: '#be123c',
+  success: '#34d399',
+  warning: '#fbbf24',
+  danger: '#f87171',
+  info: '#93c5fd',
+} as const;
+
 /**
- * OpenLauncher's default palette: a pure black canvas with blush, rose, and
- * cream accents. These are the exact 24-bit equivalents of the terminal
- * shades the launcher originally used (xterm 16, 218, 224, 230, and friends).
+ * OpenLauncher's default palette: a pure black canvas with rose accents,
+ * warm-neutral greys, and distinct semantic status colours.
  */
 export const DEFAULT_PALETTE = {
-  canvas: '#000000',
-  surface: '#121212',
-  surfaceAlt: '#262626',
-  highlight: '#3a3a3a',
-  border: '#4e4e4e',
-  borderBright: '#808080',
-  text: '#ffffd7',
-  soft: '#ffd7d7',
-  muted: '#bcbcbc',
-  faint: '#808080',
-  mint: '#ffafd7',
-  mintSoft: '#ffd7d7',
-  mintDeep: '#ff87d7',
-  sky: '#ffafd7',
-  skySoft: '#ffd7d7',
-  skyDeep: '#ff87d7',
-  lilac: '#ffd7d7',
-  peach: '#ffffd7',
-  rose: '#ffafd7',
-  green: '#ffd7d7',
-  yellow: '#ffffd7',
-  red: '#ff5f5f',
-  redSoft: '#ff8787',
+  canvas: ROSE_PALETTE.canvas,
+  surface: ROSE_PALETTE.surface,
+  surfaceAlt: ROSE_PALETTE.surface,
+  highlight: ROSE_PALETTE.highlight,
+  border: ROSE_PALETTE.border,
+  borderBright: ROSE_PALETTE.border,
+  text: ROSE_PALETTE.text,
+  soft: ROSE_PALETTE.soft,
+  muted: ROSE_PALETTE.muted,
+  faint: ROSE_PALETTE.muted,
+  mint: ROSE_PALETTE.accent,
+  mintSoft: ROSE_PALETTE.accentSoft,
+  mintDeep: ROSE_PALETTE.accentDeep,
+  sky: ROSE_PALETTE.info,
+  skySoft: ROSE_PALETTE.info,
+  skyDeep: ROSE_PALETTE.info,
+  lilac: ROSE_PALETTE.accentSoft,
+  peach: ROSE_PALETTE.warning,
+  rose: ROSE_PALETTE.accent,
+  green: ROSE_PALETTE.success,
+  yellow: ROSE_PALETTE.warning,
+  red: ROSE_PALETTE.danger,
+  redSoft: ROSE_PALETTE.danger,
 } as const;
 
 export type Palette = { [K in keyof typeof DEFAULT_PALETTE]: string };
 
-/** The built-in blush accent used when no custom accent is configured. */
+/** The built-in rose accent used when no custom accent is configured. */
 export const DEFAULT_ACCENT = DEFAULT_PALETTE.mint;
 
 /** The active palette. Updated by setAccentColor(). */
@@ -64,14 +81,8 @@ export function derivePalette(accentColor: string | null): Palette {
     mint: accent,
     mintSoft: soft,
     mintDeep: deep,
-    sky: accent,
-    skySoft: soft,
-    skyDeep: deep,
     lilac: soft,
-    peach: text,
     rose: accent,
-    green: soft,
-    yellow: text,
   };
 }
 
@@ -104,8 +115,8 @@ let activeAccent: string | null = null;
 
 /**
  * Switch the active accent colour. `null` restores the built-in default
- * palette (including its cream text shades); any valid #rgb/#rrggbb value
- * changes the accent/text family across the whole interface.
+ * palette (including its warm-neutral text shades); any valid #rgb/#rrggbb
+ * value changes the accent/text family across the whole interface.
  */
 export function setAccentColor(accentColor: string | null): string | null {
   const normalized = accentColor ? normalizeHex(accentColor) : null;
@@ -127,7 +138,7 @@ export function activeAccentColor(): string | null {
   return activeAccent;
 }
 
-/** Effective accent hex (configured custom accent or the built-in blush). */
+/** Effective accent hex (configured custom accent or the built-in rose). */
 export function effectiveAccentColor(): string {
   return activeAccent ?? DEFAULT_ACCENT;
 }

@@ -34,7 +34,7 @@
 #define PAD_X 16
 #define PAD_Y 14
 #define CONT_CP 0xFFFFFFFFu
-#define DEFAULT_ACCENT_RGB 0xffafd7u
+#define DEFAULT_ACCENT_RGB 0xfb7185u
 #define ART_SLOTS 2
 #define ART_MAX_COLUMNS 1024
 #define ART_MAX_ROWS 1024
@@ -1778,16 +1778,16 @@ static void install_css(void) {
   static const char *css =
       "window, window.background { background-color: #000000; }\n"
       "headerbar.openlauncher-headerbar { background-image: none; background-color: #000000;"
-      " border-bottom: 1px solid #1b1b1b; box-shadow: none; min-height: 46px;"
-      " padding: 0 8px; color: #e6e6e6; }\n"
-      "headerbar.openlauncher-headerbar .openlauncher-brand { color: #e6e6e6;"
+      " border-bottom: 1px solid #26262b; box-shadow: none; min-height: 46px;"
+      " padding: 0 8px; color: #a1a1aa; }\n"
+      "headerbar.openlauncher-headerbar .openlauncher-brand { color: #f4f4f5;"
       " font-weight: 600; font-size: 13px; letter-spacing: 0.2px; }\n"
       /* Use our own title-button class rather than GTK's titlebutton class so */
       /* desktop themes cannot swap in larger hover icons or animated transforms. */
       "headerbar.openlauncher-headerbar button.openlauncher-titlebutton {"
       " background-image: none; background-color: transparent; border: 1px solid transparent;"
       " box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;"
-      " -gtk-icon-transform: none; transition: none; color: #c8c8c8;"
+      " -gtk-icon-transform: none; transition: none; color: #a1a1aa;"
       " min-width: 22px; min-height: 22px; padding: 0; border-radius: 5px;"
       " font-size: 14px; font-weight: 500; }\n"
       "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:hover,"
@@ -1798,11 +1798,11 @@ static void install_css(void) {
       " background-image: none; box-shadow: none; text-shadow: none;"
       " -gtk-icon-shadow: none; -gtk-icon-transform: none; transition: none; }\n"
       "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:hover {"
-      " background-color: #1f1f1f; border-color: #2c2c2c; color: #f2f2f2; }\n"
+      " background-color: #0c0c0e; border-color: #26262b; color: #f4f4f5; }\n"
       "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:active {"
-      " background-color: #2c2c2c; }\n"
+      " background-color: #26262b; }\n"
       "headerbar.openlauncher-headerbar button.openlauncher-titlebutton.close:hover {"
-      " background-color: #3a1f24; border-color: #5a2d35; color: #ffd7df; }\n";
+      " background-color: #0c0c0e; border-color: #f87171; color: #f87171; }\n";
   GtkCssProvider *provider = gtk_css_provider_new();
   gtk_css_provider_load_from_data(provider, css, -1, NULL);
   gtk_style_context_add_provider_for_screen(gdk_screen_get_default(),

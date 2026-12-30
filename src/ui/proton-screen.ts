@@ -93,7 +93,7 @@ function installPanel(
   const activeIndex = order.indexOf(stage as InstallProgress['stage']);
   const steps = stepNames
     .map(([key, label], index) => {
-      if (activeIndex > -1 && index < activeIndex) return t.mintSoft(`✓ ${label}`);
+      if (activeIndex > -1 && index < activeIndex) return t.green(`✓ ${label}`);
       if (index === activeIndex) return t.bold(t.mint(`● ${label}`));
       return t.faint(`○ ${label}`);
     })
@@ -123,7 +123,7 @@ function installPanel(
     );
   } else if (progress?.stage === 'verify') {
     body.push(`  ${mintBar(barWidth)}  ${t.mintSoft(fit(percent, 5, 'right'))}`);
-    body.push(`  ${progress.verified ? t.mint('✓ Checksum verified') : t.muted('Checking the archive against its SHA-512 digest')}`);
+    body.push(`  ${progress.verified ? t.green('✓ Checksum verified') : t.muted('Checking the archive against its SHA-512 digest')}`);
   } else if (progress?.stage === 'extract') {
     body.push(`  ${mintBar(barWidth)}  ${t.mintSoft(fit('100%', 5, 'right'))}`);
     body.push(`  ${t.mint(spinner)} ${t.soft('Unpacking the archive — this can take a minute on a slow disk')}`);

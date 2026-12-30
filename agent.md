@@ -41,8 +41,9 @@ build/openlauncher-window --self-test
   `data/tools/ascii-venv/`, and caches only ASCII HTML under
   `data/cache/artwork/<app_id>/`.
 - `src/ui/theme.ts` — active palette and 24-bit SGR helpers. The built-in
-  palette is pure black (`#000000`) with blush/rose/cream accents. Custom accent
-  colours derive the accent and pale text family through `setAccentColor()`.
+  palette is pure black (`#000000`) with rose accents, warm-neutral greys, and
+  semantic status colours. Custom accent colours derive the accent and pale text
+  family through `setAccentColor()`.
 - `src/ui/terminal.ts`, `widgets.ts`, `screen-kit.ts` — alternate-screen TUI,
   raw key decoding, SGR mouse filtering, hit regions, menus, prompts, framing.
 - `src/ui/*-screen.ts`, `accent-picker.ts`, `interactive.ts` — interactive routes.
@@ -65,7 +66,7 @@ build/openlauncher-window --self-test
 - No external game-client/library integration. Do not add dependencies on
   external game platforms or hard-coded user paths.
 - Keep the pure-black canvas and neutral chrome; user accent colours should
-  change the accent/text family only, with error red staying semantic red.
+  change the accent/text family only, with semantic status colours staying fixed.
 - Preserve generous screen margins, keyboard + mouse behavior, and graceful
   small-terminal rendering.
 - The native GTK window must stay independent of external terminal emulators.

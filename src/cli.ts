@@ -72,6 +72,7 @@ import {
 import { TerminalSession } from './ui/terminal.js';
 import {
   configureColor,
+  DEFAULT_ACCENT,
   setAccentColor,
   shortPath,
   t,
@@ -692,7 +693,7 @@ async function cmdProtonInstall(paths: AppPaths, tokens: string[]): Promise<numb
   printSuccess(`Installed ${installed.tag}`, [
     `${t.muted('location')}  ${t.soft(shortPath(installed.dir))}`,
     `${t.muted('size')}      ${t.soft(formatBytes(installed.sizeBytes))}`,
-    `${t.muted('checksum')}  ${installed.checksumVerified ? t.mint('SHA-512 verified') : t.yellow('not published for this build')}`,
+    `${t.muted('checksum')}  ${installed.checksumVerified ? t.green('SHA-512 verified') : t.yellow('not published for this build')}`,
     `${t.muted('default')}   ${installed.defaultChanged ? t.mint('set as default runtime') : t.soft(config.defaultProton ?? 'not set')}`,
     '',
     `${t.muted('Launch a game')} ${t.mint('openlauncher play <game>')}  ${t.faint('·')}  ${t.muted('or open')} ${t.mint('openlauncher')}`,
@@ -966,7 +967,7 @@ function cmdSettingsResetGamesDir(paths: AppPaths, tokens: string[]): number {
 }
 
 function describeAccent(color: string | null): string {
-  return color ?? 'built-in default (#ffafd7)';
+  return color ?? `built-in default (${DEFAULT_ACCENT})`;
 }
 
 function cmdSettingsSetAccent(paths: AppPaths, tokens: string[]): number {

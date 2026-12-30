@@ -35,20 +35,35 @@ function withColor(enabled: boolean, fn: () => void): void {
 }
 
 describe('theme and screen layout', () => {
-  it('uses a pure black canvas and the built-in blush palette', () => {
+  it('uses a pure black canvas with rose accents and warm-neutral greys', () => {
     assert.equal(PALETTE.canvas, '#000000');
-    assert.equal(PALETTE.mint, '#ffafd7');
-    assert.equal(PALETTE.mintSoft, '#ffd7d7');
-    assert.equal(PALETTE.text, '#ffffd7');
+    assert.equal(PALETTE.surface, '#0c0c0e');
+    assert.equal(PALETTE.highlight, '#0c0c0e');
+    assert.equal(PALETTE.border, '#26262b');
+    assert.equal(PALETTE.borderBright, '#26262b');
+    assert.equal(PALETTE.text, '#f4f4f5');
+    assert.equal(PALETTE.soft, '#a1a1aa');
+    assert.equal(PALETTE.muted, '#5c5c66');
+    assert.equal(PALETTE.faint, '#5c5c66');
+    assert.equal(PALETTE.mint, '#fb7185');
+    assert.equal(PALETTE.mintSoft, '#fda4af');
+    assert.equal(PALETTE.mintDeep, '#be123c');
+    assert.equal(PALETTE.green, '#34d399');
+    assert.equal(PALETTE.yellow, '#fbbf24');
+    assert.equal(PALETTE.peach, '#fbbf24');
+    assert.equal(PALETTE.red, '#f87171');
+    assert.equal(PALETTE.sky, '#93c5fd');
 
     withColor(true, () => {
       setAccentColor(null);
       try {
-        const sampled = `${bgT.canvas('x')}${t.mint('a')}${t.mintSoft('b')}${t.text('c')}`;
+        const sampled = `${bgT.canvas('x')}${bgT.highlight('e')}${t.mint('a')}${t.mintSoft('b')}${t.text('c')}${t.green('d')}`;
         assert.match(sampled, /\u001b\[48;2;0;0;0m/);
-        assert.match(sampled, /\u001b\[38;2;255;175;215m/);
-        assert.match(sampled, /\u001b\[38;2;255;215;215m/);
-        assert.match(sampled, /\u001b\[38;2;255;255;215m/);
+        assert.match(sampled, /\u001b\[48;2;12;12;14m/);
+        assert.match(sampled, /\u001b\[38;2;251;113;133m/);
+        assert.match(sampled, /\u001b\[38;2;253;164;175m/);
+        assert.match(sampled, /\u001b\[38;2;244;244;245m/);
+        assert.match(sampled, /\u001b\[38;2;52;211;153m/);
       } finally {
         setAccentColor(null);
       }
@@ -65,9 +80,12 @@ describe('theme and screen layout', () => {
         assert.equal(palette.surface, DEFAULT_PALETTE.surface);
         assert.equal(palette.border, DEFAULT_PALETTE.border);
         assert.equal(palette.red, DEFAULT_PALETTE.red);
+        assert.equal(palette.green, DEFAULT_PALETTE.green);
+        assert.equal(palette.yellow, DEFAULT_PALETTE.yellow);
+        assert.equal(palette.sky, DEFAULT_PALETTE.sky);
+        assert.equal(palette.peach, DEFAULT_PALETTE.peach);
         assert.equal(palette.mint, '#ff8c42');
         assert.equal(palette.rose, '#ff8c42');
-        assert.equal(palette.text, palette.peach);
         assert.notEqual(palette.text, DEFAULT_PALETTE.text);
 
         assert.match(t.mint('a'), /\u001b\[38;2;255;140;66m/);
@@ -75,8 +93,8 @@ describe('theme and screen layout', () => {
         assert.match(bgT.canvas('x'), /\u001b\[48;2;0;0;0m/);
 
         setAccentColor(null);
-        assert.equal(PALETTE.mint, '#ffafd7');
-        assert.equal(PALETTE.text, '#ffffd7');
+        assert.equal(PALETTE.mint, '#fb7185');
+        assert.equal(PALETTE.text, '#f4f4f5');
       } finally {
         setAccentColor(null);
       }

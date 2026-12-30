@@ -386,8 +386,8 @@ export class Canvas {
     for (let i = 0; i < this.marginY; i += 1) lines.push('');
 
     const left = `${brand()} ${t.faint(`v${APP_VERSION}`)}`;
-    const dot = chrome.runtimeReady ? t.mint('●') : t.peach('○');
-    const status = chrome.runtimeReady ? t.mintSoft('ready') : t.peach('setup needed');
+    const dot = chrome.runtimeReady ? t.green('●') : t.peach('○');
+    const status = chrome.runtimeReady ? t.green('ready') : t.peach('setup needed');
     const right = `${dot} ${status} ${t.faint('·')} ${t.muted('standalone')}`;
     lines.push(joinSides(left, right, this.width));
 

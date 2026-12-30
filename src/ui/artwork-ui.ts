@@ -63,7 +63,7 @@ export function artworkDetailLines(paths: Pick<AppPaths, 'cacheDir'>, game: Game
   if (info.appId) {
     const source = info.source === 'steam_appid.txt' ? 'steam_appid.txt' : 'saved';
     const state = info.ready
-      ? t.mint('banner + poster cached')
+      ? t.green('banner + poster cached')
       : info.bannerCached || info.posterCached
         ? t.yellow('partially cached')
         : t.faint('not downloaded yet');

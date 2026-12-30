@@ -11,7 +11,7 @@ export interface Config {
   gamesDir: string;
   /** Installed GE-Proton tag used when a game has no runtime override. */
   defaultProton: string | null;
-  /** Custom accent colour (#rrggbb), or null for the built-in blush palette. */
+  /** Custom accent colour (#rrggbb), or null for the built-in rose palette. */
   accentColor: string | null;
 }
 

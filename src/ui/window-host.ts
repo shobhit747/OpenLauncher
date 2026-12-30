@@ -205,7 +205,7 @@ export function launchInWindow(
   const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
   env.OPENLAUNCHER_HOME = paths.root;
   env.OPENLAUNCHER_WINDOW_HOST = '1';
-  env.OPENLAUNCHER_ACCENT = normalizeHex(options.accentColor ?? '') ?? '#ffafd7';
+  env.OPENLAUNCHER_ACCENT = normalizeHex(options.accentColor ?? '') ?? '#fb7185';
   if (options.color === false) env.NO_COLOR = '1';
   else delete env.NO_COLOR;
 

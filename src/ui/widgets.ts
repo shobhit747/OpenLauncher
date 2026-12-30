@@ -53,7 +53,7 @@ export interface Notice {
 }
 
 export function noticeLine(notice: Notice): string {
-  if (notice.kind === 'success') return `${t.mint('✓')} ${t.soft(notice.text)}`;
+  if (notice.kind === 'success') return `${t.green('✓')} ${t.soft(notice.text)}`;
   if (notice.kind === 'error') return `${t.red('✕')} ${t.soft(notice.text)}`;
   if (notice.kind === 'warn') return `${t.yellow('!')} ${t.soft(notice.text)}`;
   return `${t.skySoft('›')} ${t.soft(notice.text)}`;
@@ -62,16 +62,16 @@ export function noticeLine(notice: Notice): string {
 function toneForLabel(tone: Tone | undefined, disabled: boolean | undefined): (text: string) => string {
   if (disabled) return t.faint;
   if (tone === 'danger') return t.redSoft;
-  if (tone === 'accent') return t.sky;
-  if (tone === 'success') return t.mintSoft;
+  if (tone === 'accent') return t.mint;
+  if (tone === 'success') return t.green;
   if (tone === 'warning') return t.yellow;
   return t.soft;
 }
 
 function toneForSelected(tone: Tone | undefined): (text: string) => string {
   if (tone === 'danger') return (text) => t.bold(t.redSoft(text));
-  if (tone === 'accent') return (text) => t.bold(t.sky(text));
-  if (tone === 'success') return (text) => t.bold(t.mint(text));
+  if (tone === 'accent') return (text) => t.bold(t.mint(text));
+  if (tone === 'success') return (text) => t.bold(t.green(text));
   if (tone === 'warning') return (text) => t.bold(t.yellow(text));
   return (text) => t.bold(t.text(text));
 }
@@ -1038,7 +1038,7 @@ export async function messageScreen(session: TerminalSession, options: MessageOp
     const canvas = makeCanvas(session);
     const icon =
       tone === 'success'
-        ? t.mint('✓')
+        ? t.green('✓')
         : tone === 'error'
           ? t.red('✕')
           : tone === 'warn'
