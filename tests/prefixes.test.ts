@@ -109,6 +109,20 @@ describe('prefix management', () => {
     assert.deepEqual(listed, ['alpha', 'beta']);
   });
 
+  it('hides prefixes whose directories were never created or were deleted', () => {
+    const exe = path.join(root, 'Games', 'Delta', 'delta.exe');
+    writeExe(exe);
+    const library = loadLibrary(paths);
+    addGame(paths, library, exe, { prefix: 'missing-prefix' }, root, paths.defaultGamesDir);
+    const missingDir = path.join(paths.prefixesDir, 'missing-prefix');
+    fs.rmSync(missingDir, { recursive: true, force: true });
+    assert.equal(getPrefixInfo(paths, 'missing-prefix', library, false).exists, false);
+    assert.deepEqual(listPrefixes(paths, library, false), []);
+
+    createPrefix(paths, 'present');
+    assert.deepEqual(listPrefixes(paths, library, false).map((prefix) => prefix.name), ['present']);
+  });
+
   it('locks a prefix exclusively and clears stale locks', () => {
     createPrefix(paths, 'shared');
     const release = acquirePrefixLock(paths, 'shared', 'game-a');

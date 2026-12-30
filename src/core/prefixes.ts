@@ -56,13 +56,11 @@ export function listPrefixes(paths: AppPaths, library: Library = loadLibrary(pat
       if (entry.isDirectory() && !entry.name.startsWith('.')) names.add(entry.name);
     }
   }
-  for (const game of library.games) names.add(game.prefix);
 
-  return [...names].sort((a, b) => a.localeCompare(b)).map((name) => {
-    const info = getPrefixInfo(paths, name, library, includeSizes);
-    // Referenced-but-missing prefixes do not have a directory or a timestamp yet.
-    return info;
-  });
+  return [...names]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => getPrefixInfo(paths, name, library, includeSizes))
+    .filter((info) => info.exists);
 }
 
 export function createPrefix(paths: AppPaths, rawName: string, library: Library = loadLibrary(paths)): PrefixInfo {

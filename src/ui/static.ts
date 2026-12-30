@@ -273,7 +273,8 @@ export function renderAvailableReleases(
 // Prefixes
 // ---------------------------------------------------------------------------
 
-export function renderPrefixList(prefixes: PrefixInfo[], width = contentWidth()): string {
+export function renderPrefixList(allPrefixes: PrefixInfo[], width = contentWidth()): string {
+  const prefixes = allPrefixes.filter((prefix) => prefix.exists);
   const lines: string[] = [];
   const initialized = prefixes.filter((prefix) => prefix.initialized).length;
   lines.push(
@@ -318,11 +319,10 @@ export function renderPrefixList(prefixes: PrefixInfo[], width = contentWidth())
   lines.push(`  ${t.border('─'.repeat(Math.max(10, Math.min(width - 2, visibleLength(header)) - 2)))}`);
 
   for (const prefix of prefixes) {
-    let state: string;
+    let state = '';
     if (prefix.lockedBy) state = t.peach('● in use');
     else if (prefix.initialized) state = t.mint('● initialized');
     else if (prefix.exists) state = t.muted('○ empty');
-    else state = t.yellow('○ not created');
     const gamesCell = prefix.gameIds.length === 0 ? t.faint('0') : t.soft(String(prefix.gameIds.length));
     const row = [
       fit(t.boldSoft(prefix.name), nameWidth),

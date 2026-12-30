@@ -533,6 +533,15 @@ describe('OpenLauncher CLI', () => {
       'celeste',
     );
 
+    // A referenced prefix whose folder was deleted is hidden entirely, never shown as "not created".
+    fs.rmSync(path.join(root, 'prefixes', 'celeste'), { recursive: true, force: true });
+    const missingPrefixText = run(['prefix', 'list']);
+    assert.equal(missingPrefixText.status, 0);
+    assert.doesNotMatch(missingPrefixText.stdout, /celeste/);
+    assert.doesNotMatch(missingPrefixText.stdout, /not created/);
+    const missingPrefixJson = json<{ prefixes: Array<{ name: string }> }>(run(['prefix', 'list', '--json']));
+    assert.equal(missingPrefixJson.prefixes.some((prefix) => prefix.name === 'celeste'), false);
+
     // Removing the default runtime requires --force outside a terminal and falls back to the other build.
     const removeRuntimeNoForce = run(['proton', 'remove', '11-20']);
     assert.equal(removeRuntimeNoForce.status, 1);

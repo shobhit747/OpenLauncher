@@ -27,7 +27,7 @@ function prefixStateText(prefix: PrefixInfo): string {
   if (prefix.lockedBy) return t.peach(`● in use by ${prefix.lockedBy.gameId}`);
   if (prefix.initialized) return t.mint('● initialized');
   if (prefix.exists) return t.muted('○ empty');
-  return t.yellow('○ not created');
+  return '';
 }
 
 function prefixHint(prefix: PrefixInfo): string {
@@ -37,10 +37,10 @@ function prefixHint(prefix: PrefixInfo): string {
       ? 'initialized'
       : prefix.exists
         ? 'empty'
-        : 'not created';
+        : '';
   const size = prefix.exists ? formatBytes(prefix.sizeBytes) : '—';
   const games = `${prefix.gameIds.length} game${prefix.gameIds.length === 1 ? '' : 's'}`;
-  return `${state}  ·  ${size}  ·  ${games}`;
+  return [state, size, games].filter(Boolean).join('  ·  ');
 }
 
 export async function runPrefixScreen(session: TerminalSession, paths: AppPaths): Promise<void> {
@@ -78,11 +78,13 @@ export async function runPrefixScreen(session: TerminalSession, paths: AppPaths)
     for (;;) {
       const library = loadLibrary(paths);
       const prefix = getPrefixInfo(paths, name, library, true);
+      if (!prefix.exists) return 'back';
       const games = library.games.filter((game) => game.prefix === prefix.name);
       const chrome = makeChrome(paths, { crumb: ['Prefixes', prefix.name] });
 
+      const state = prefixStateText(prefix);
       const detailLines: string[] = [
-        `${t.muted('status')} ${prefixStateText(prefix)}` + '   ' + t.faint(prefix.dir),
+        state ? `${t.muted('status')} ${state}   ${t.faint(prefix.dir)}` : t.faint(prefix.dir),
         `${t.muted('size')} ${t.soft(prefix.exists ? formatBytes(prefix.sizeBytes) : 'not on disk')}  ${t.faint('·')}  ${t.muted('created')} ${prefix.createdAt ? t.soft(formatDate(prefix.createdAt)) : t.faint('—')}  ${t.faint('·')}  ${t.muted('games')} ${t.soft(String(games.length))}`,
         `${t.muted('last proton')} ${prefix.lastProton ? t.soft(prefix.lastProton) : t.faint('never launched')}${prefix.lastLaunchedAt ? `  ${t.faint('·')}  ${t.muted('last used')} ${t.soft(relativeTime(prefix.lastLaunchedAt))}` : ''}`,
         `${t.muted('bound')} ${games.length > 0 ? t.soft(games.map((game) => game.name).join(', ')) : t.faint('no games bound')}`,
