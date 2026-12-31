@@ -73,6 +73,21 @@ esbuild, turns them into a Node Single Executable Application blob, copies
 portable Node to `./openlauncher`, and injects the blob with `postject`. The
 binary is gitignored but left in place for immediate use.
 
+## Releases
+
+`.github/workflows/release.yml` builds portable Linux binaries for `x86_64` and
+`arm64` and prepares a **draft** GitHub Release for manual review and
+publishing. Each target is built on its matching GitHub-hosted runner, typechecked
+and tested, then uploaded with a SHA-256 checksum:
+
+- `openlauncher-linux-x86_64` and `openlauncher-linux-x86_64.sha256`
+- `openlauncher-linux-arm64` and `openlauncher-linux-arm64.sha256`
+
+Run the **Release** workflow manually from the Actions tab to prepare a draft for
+`v<package.json version>` (or a supplied tag), or push a `v*` tag. Re-running the
+workflow for an existing draft replaces its assets with the fresh builds; it will
+not overwrite a release that has already been published.
+
 ## Interactive interface
 
 Running `openlauncher` with no arguments opens the interactive interface:

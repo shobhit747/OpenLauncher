@@ -14,6 +14,9 @@ build/
 /Games/*
 !/Games/README.md
 
+# Local planning notes
+/milestone.md
+
 # Common local junk
 *.log
 *.part

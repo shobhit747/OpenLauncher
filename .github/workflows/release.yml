@@ -1,0 +1,154 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (for example v0.1.0). Defaults to v<package.json version>.'
+        required: false
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            node_arch: x64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            node_arch: arm64
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install GTK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev \
+            libcairo2-dev \
+            libpango1.0-dev
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          architecture: ${{ matrix.node_arch }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and test
+        run: npm run check
+
+      - name: Build portable executable
+        run: npm run build
+
+      - name: Verify built executable
+        run: ./openlauncher version
+
+      - name: Stage release artifact
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p dist
+          binary="openlauncher-linux-${ARCH}"
+          cp openlauncher "dist/${binary}"
+          chmod 0755 "dist/${binary}"
+          (
+            cd dist
+            sha256sum "${binary}" > "${binary}.sha256"
+          )
+          ls -lh dist
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: openlauncher-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Create draft release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            version="$(node -p "require('./package.json').version")"
+            tag="${INPUT_TAG:-v${version}}"
+          else
+            tag="${REF_NAME}"
+          fi
+          if [[ ! "${tag}" =~ ^v[0-9] ]]; then
+            echo "::error::Release tag must start with v followed by a version, got: ${tag}"
+            exit 1
+          fi
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: openlauncher-linux-*
+          path: release
+          merge-multiple: true
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          files=(release/*)
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "::error::No release artifacts were downloaded."
+            exit 1
+          fi
+
+          if state="$(gh release view "${TAG}" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [[ "${state}" != "true" ]]; then
+              echo "::error::Release ${TAG} already exists and is published."
+              exit 1
+            fi
+            gh release upload "${TAG}" "${files[@]}" --clobber
+          else
+            gh release create "${TAG}" "${files[@]}" \
+              --draft \
+              --target "${GITHUB_SHA}" \
+              --title "OpenLauncher ${TAG}" \
+              --generate-notes
+          fi
+
+          gh release view "${TAG}" --json name,isDraft,url,assets
