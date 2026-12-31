@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expandHome } from './util.js';
 
-export const APP_NAME = 'OpenLauncher';
+export const APP_NAME = 'Oslone';
 export const APP_VERSION = '0.1.0';
 
 export interface AppPaths {
@@ -73,7 +73,7 @@ function looksLikeLauncherRoot(candidate: string): boolean {
   const pkgFile = path.join(candidate, 'package.json');
   try {
     const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8')) as { name?: string };
-    return pkg.name === 'openlauncher';
+    return pkg.name === 'oslone';
   } catch {
     return false;
   }
@@ -93,7 +93,7 @@ export function isSeaRuntime(): boolean {
 
 /**
  * Data root resolution order:
- *   1. OPENLAUNCHER_HOME (handy for multiple isolated setups and tests)
+ *   1. OSLONE_HOME (handy for multiple isolated setups and tests)
  *   2. Directory containing the single-file binary (SEA build)
  *   3. Project root when running from source or a plain bundle
  */
@@ -101,7 +101,7 @@ export function detectRoot(
   env: NodeJS.ProcessEnv = process.env,
   argv1: string | undefined = process.argv[1],
 ): string {
-  const override = env.OPENLAUNCHER_HOME?.trim();
+  const override = env.OSLONE_HOME?.trim();
   if (override) return path.resolve(expandHome(override));
 
   if (isSeaRuntime()) {

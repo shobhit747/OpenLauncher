@@ -3,9 +3,9 @@ node_modules/
 
 # Build artifacts and the portable executable (run `npm run build` to create it)
 build/
-/openlauncher
+/oslone
 
-# Runtime state created by OpenLauncher
+# Runtime state created by Oslone
 /data/
 /runtimes/
 /prefixes/

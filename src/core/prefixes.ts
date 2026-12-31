@@ -68,7 +68,7 @@ export function createPrefix(paths: AppPaths, rawName: string, library: Library 
   const dir = prefixDirFor(paths, name);
   if (fs.existsSync(dir)) {
     throw new LauncherError(`Prefix "${name}" already exists.`, {
-      hint: `Bind a game to it with "openlauncher prefix bind <game> ${name}".`,
+      hint: `Bind a game to it with "oslone prefix bind <game> ${name}".`,
     });
   }
   ensurePrefixDir(paths, name);
@@ -142,7 +142,7 @@ export function deletePrefix(paths: AppPaths, rawName: string, options: { force?
     throw new LauncherError(
       `Prefix "${name}" is used by ${bound.length} game${bound.length === 1 ? '' : 's'}: ${bound.map((game) => game.name).join(', ')}.`,
       {
-        hint: 'Rebind those games first with "openlauncher prefix bind <game> <prefix>", or re-run with --force to move them to their own prefixes.',
+        hint: 'Rebind those games first with "oslone prefix bind <game> <prefix>", or re-run with --force to move them to their own prefixes.',
       },
     );
   }

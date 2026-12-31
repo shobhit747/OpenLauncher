@@ -68,7 +68,7 @@ import { selectMenu } from '../src/ui/widgets.js';
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function makeRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'openlauncher-artwork-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'oslone-artwork-'));
 }
 
 function writeExe(file: string): void {
@@ -154,7 +154,7 @@ function textEvent(text: string): TermEvent {
 }
 
 const TEST_CHROME = {
-  paths: { root: '/tmp/openlauncher-test' },
+  paths: { root: '/tmp/oslone-test' },
   crumb: ['Library'],
   runtimeReady: true,
 } as unknown as Chrome;
@@ -572,11 +572,11 @@ exit 1
   it('locates the converter script and honours the explicit override', () => {
     const scriptPath = path.join(PROJECT_ROOT, 'scripts', 'render_ascii.py');
     assert.equal(
-      resolveRenderScript(paths, { OPENLAUNCHER_RENDER_SCRIPT: scriptPath }),
+      resolveRenderScript(paths, { OSLONE_RENDER_SCRIPT: scriptPath }),
       scriptPath,
     );
     assert.throws(
-      () => resolveRenderScript(paths, { OPENLAUNCHER_RENDER_SCRIPT: path.join(root, 'missing.py') }),
+      () => resolveRenderScript(paths, { OSLONE_RENDER_SCRIPT: path.join(root, 'missing.py') }),
       /ASCII converter script not found/,
     );
     assert.equal(convertImageToHtml instanceof Function, true);
@@ -869,13 +869,13 @@ describe('artwork layout in select menus', () => {
 
 describe('native GTK artwork overlays', () => {
   const savedEnvironment = {
-    host: process.env.OPENLAUNCHER_WINDOW_HOST,
+    host: process.env.OSLONE_WINDOW_HOST,
     noColor: process.env.NO_COLOR,
   };
 
   afterEach(() => {
-    if (savedEnvironment.host === undefined) delete process.env.OPENLAUNCHER_WINDOW_HOST;
-    else process.env.OPENLAUNCHER_WINDOW_HOST = savedEnvironment.host;
+    if (savedEnvironment.host === undefined) delete process.env.OSLONE_WINDOW_HOST;
+    else process.env.OSLONE_WINDOW_HOST = savedEnvironment.host;
     if (savedEnvironment.noColor === undefined) delete process.env.NO_COLOR;
     else process.env.NO_COLOR = savedEnvironment.noColor;
   });
@@ -903,7 +903,7 @@ describe('native GTK artwork overlays', () => {
   });
 
   it('reserves artwork areas and passes overlay frames when hosted in the native window', async () => {
-    process.env.OPENLAUNCHER_WINDOW_HOST = '1';
+    process.env.OSLONE_WINDOW_HOST = '1';
     delete process.env.NO_COLOR;
     configureColor(true);
     const grid = parseAsciiArtHtml(SAMPLE_HTML)!;
@@ -961,7 +961,7 @@ describe('native GTK artwork overlays', () => {
 
 describe('launch wait screen banner', () => {
   const savedEnvironment = {
-    host: process.env.OPENLAUNCHER_WINDOW_HOST,
+    host: process.env.OSLONE_WINDOW_HOST,
     noColor: process.env.NO_COLOR,
   };
 
@@ -971,8 +971,8 @@ describe('launch wait screen banner', () => {
   });
 
   afterEach(() => {
-    if (savedEnvironment.host === undefined) delete process.env.OPENLAUNCHER_WINDOW_HOST;
-    else process.env.OPENLAUNCHER_WINDOW_HOST = savedEnvironment.host;
+    if (savedEnvironment.host === undefined) delete process.env.OSLONE_WINDOW_HOST;
+    else process.env.OSLONE_WINDOW_HOST = savedEnvironment.host;
     if (savedEnvironment.noColor === undefined) delete process.env.NO_COLOR;
     else process.env.NO_COLOR = savedEnvironment.noColor;
   });
@@ -1011,7 +1011,7 @@ describe('launch wait screen banner', () => {
         args: [],
       } as unknown as LaunchPlan;
 
-      delete process.env.OPENLAUNCHER_WINDOW_HOST;
+      delete process.env.OSLONE_WINDOW_HOST;
       const inline = withColor(false, () =>
         buildLaunchFrame(new FakeSession(110, 30, []), TEST_CHROME, plan, Date.now(), 0, provider),
       );
@@ -1028,7 +1028,7 @@ describe('launch wait screen banner', () => {
       assert.match(stopping.frame, /closing the game process/);
       assert.match(stopping.frame, /stopping game/);
 
-      process.env.OPENLAUNCHER_WINDOW_HOST = '1';
+      process.env.OSLONE_WINDOW_HOST = '1';
       delete process.env.NO_COLOR;
       configureColor(true);
       const native = buildLaunchFrame(

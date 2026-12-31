@@ -450,7 +450,7 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
           tone: 'danger',
           title: `Remove "${game.name}" from the library?`,
           message:
-            'The game entry is removed from OpenLauncher. Game files, save data, and the Windows prefix stay on disk and can be re-added later.',
+            'The game entry is removed from Oslone. Game files, save data, and the Windows prefix stay on disk and can be re-added later.',
           lines: [`${t.muted('Exe:')} ${t.soft(fit(game.exe, 68))}`],
         });
         if (confirm.type === 'back') {
@@ -608,7 +608,7 @@ export async function runLibraryScreen(session: TerminalSession, paths: AppPaths
       const addOutcome = await inputPrompt(session, {
         chrome: makeChrome(paths, { crumb: ['Library', 'Add game'] }),
         title: 'Add a standalone game',
-        subtitle: 'Point OpenLauncher at the game’s Windows .exe. Nothing is moved or copied.',
+        subtitle: 'Point Oslone at the game’s Windows .exe. Nothing is moved or copied.',
         label: 'Path to the .exe',
         placeholder: `${config.gamesDir}/My Game/MyGame.exe`,
         hint: 'Paste a path or drag the .exe into this terminal. ~ and quoted paths are fine.',

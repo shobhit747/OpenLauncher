@@ -78,7 +78,7 @@ export function buildLaunchPlan(paths: AppPaths, game: Game, options: LaunchOpti
   const runtimeQuery = options.proton ?? game.proton ?? config.defaultProton;
   if (!runtimeQuery) {
     throw new LauncherError('No Proton-GE runtime is selected.', {
-      hint: 'Install one with "openlauncher proton install latest", or open Proton in the interactive menu.',
+      hint: 'Install one with "oslone proton install latest", or open Proton in the interactive menu.',
     });
   }
   const protonTag = resolveInstalledTag(paths, runtimeQuery);

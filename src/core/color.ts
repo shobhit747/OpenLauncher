@@ -1,6 +1,6 @@
 /**
  * Hex colours, colour-space helpers, and ANSI utilities used by the UI.
- * OpenLauncher speaks 24-bit SGR colour directly so any #rrggbb value renders
+ * Oslone speaks 24-bit SGR colour directly so any #rrggbb value renders
  * exactly in supporting terminals and in the native window host.
  */
 

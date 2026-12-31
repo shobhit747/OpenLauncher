@@ -1,9 +1,11 @@
-# OpenLauncher
+# Oslone
 
-A standalone, modern CLI and full-screen terminal launcher for running Windows
-`.exe` games on Linux through **Proton-GE**. Game files stay wherever they are;
-OpenLauncher tracks paths, manages Proton runtimes and isolated Windows prefixes,
-and launches games directly.
+**The standalone launcher for Windows games on Linux.**
+
+A modern CLI and full-screen terminal launcher for running Windows `.exe` games
+through **Proton-GE**. Game files stay wherever they are; Oslone tracks paths,
+manages Proton runtimes and isolated Windows prefixes, and launches games
+directly.
 
 - **Portable single-folder layout** — games, runtimes, prefixes, settings, logs
   and caches all live under one root directory.
@@ -22,21 +24,21 @@ and launches games directly.
   plus a full-width banner on the launch wait screen. Cached as ASCII HTML under
   `data/cache/artwork/<app_id>/`; the native GTK window paints it with a
   dedicated smaller font for extra detail.
-- **Self-contained executable** — `npm run build` produces `./openlauncher`, a
+- **Self-contained executable** — `npm run build` produces `./oslone`, a
   single native executable with Node embedded; no Node or npm needed to run it.
 
 ## Quick start (portable executable)
 
-Grab the built `./openlauncher` file (or build it once, see below) and run:
+Grab the built `./oslone` file (or build it once, see below) and run:
 
 ```sh
-./openlauncher
+./oslone
 ```
 
 The interactive interface opens on the dashboard in its own native window when a
 graphical session is available (`DISPLAY` or `WAYLAND_DISPLAY`); the shell returns
 as soon as the window is ready, and the same interface can still run inline in a
-terminal with `./openlauncher --tui`. Typical first run:
+terminal with `./oslone --tui`. Typical first run:
 
 1. Open **PROTON → Install latest runtime** (downloads GE-Proton from GitHub).
 2. Put game folders under `Games/` or use **LIBRARY → Add game by path**.
@@ -47,7 +49,7 @@ terminal with `./openlauncher --tui`. Typical first run:
    **LIBRARY** for its overview with poster artwork.
 4. Press `q` on the dashboard, or close the window, to quit.
 
-Run `./openlauncher doctor` to check Linux tooling, GPU render node, folders,
+Run `./oslone doctor` to check Linux tooling, GPU render node, folders,
 runtimes, and the optional artwork converter.
 
 ## Running from source
@@ -64,13 +66,13 @@ npm run dev -- --help
 npm run typecheck
 npm test
 npm run check              # typecheck + tests
-npm run build              # builds ./openlauncher (Node SEA executable)
+npm run build              # builds ./oslone (Node SEA executable)
 ```
 
 `npm run build` compiles the GTK3/Cairo/Pango window host from `native/window.c`,
 bundles the TypeScript sources and `scripts/render_ascii.py` as SEA assets with
 esbuild, turns them into a Node Single Executable Application blob, copies
-portable Node to `./openlauncher`, and injects the blob with `postject`. The
+portable Node to `./oslone`, and injects the blob with `postject`. The
 binary is gitignored but left in place for immediate use.
 
 ## Releases
@@ -80,8 +82,8 @@ binary is gitignored but left in place for immediate use.
 publishing. Each target is built on its matching GitHub-hosted runner, typechecked
 and tested, then uploaded with a SHA-256 checksum:
 
-- `openlauncher-linux-x86_64` and `openlauncher-linux-x86_64.sha256`
-- `openlauncher-linux-arm64` and `openlauncher-linux-arm64.sha256`
+- `oslone-linux-x86_64` and `oslone-linux-x86_64.sha256`
+- `oslone-linux-arm64` and `oslone-linux-arm64.sha256`
 
 Run the **Release** workflow manually from the Actions tab to prepare a draft for
 `v<package.json version>` (or a supplied tag), or push a `v*` tag. Concise
@@ -93,10 +95,10 @@ overwrite a release that has already been published.
 
 ## Interactive interface
 
-Running `openlauncher` with no arguments opens the interactive interface:
+Running `oslone` with no arguments opens the interactive interface:
 
 - **Native window (default)** — when `DISPLAY` or `WAYLAND_DISPLAY` is set,
-  OpenLauncher opens its own pure-black desktop window (GTK 3 with a custom
+  Oslone opens its own pure-black desktop window (GTK 3 with a custom
   header bar) and runs the TUI inside it. The window is independent of the
   system terminal: it keeps the same keyboard/mouse interface, resizes live,
   and closes when you quit (`q`) or press the window close button. The shell
@@ -110,9 +112,9 @@ Mode flags (bare interactive launch only; recognized before `--`):
 - `--window` — force the native window even when auto-detection would choose
   the terminal; reports an error if the window cannot open.
 - `--tui` — force the inline terminal interface.
-- `OPENLAUNCHER_TUI=1` — prefer the inline terminal interface by default.
-- `OPENLAUNCHER_WINDOW=1` — request the native window by default.
-- If automatic window launch fails in an interactive terminal, OpenLauncher
+- `OSLONE_TUI=1` — prefer the inline terminal interface by default.
+- `OSLONE_WINDOW=1` — request the native window by default.
+- If automatic window launch fails in an interactive terminal, Oslone
   falls back to the inline TUI; `--window` turns the failure into an error.
 
 Both modes share the same controls:
@@ -148,21 +150,21 @@ Both modes share the same controls:
 The same screens are available directly from the CLI:
 
 ```sh
-openlauncher play                 # pick a game interactively
-openlauncher games                # interactive library
-openlauncher proton               # interactive Proton manager
-openlauncher prefix               # interactive prefix manager
-openlauncher settings             # interactive settings
+oslone play                 # pick a game interactively
+oslone games                # interactive library
+oslone proton               # interactive Proton manager
+oslone prefix               # interactive prefix manager
+oslone settings             # interactive settings
 ```
 
 ## CLI reference
 
-Every command supports `--help`; `openlauncher help <command>` also works.
+Every command supports `--help`; `oslone help <command>` also works.
 
 ### Launching games
 
 ```sh
-openlauncher play <game> [options] [-- game args...]
+oslone play <game> [options] [-- game args...]
 ```
 
 - `<game>` is a game id or display name (case-insensitive; partial names work
@@ -181,16 +183,16 @@ total playtime and last-exit status are saved; each launch is appended to
 ### Library (`games`)
 
 ```sh
-openlauncher games list [--json]
-openlauncher games add <exe> [--name <name>] [--prefix <name>]
+oslone games list [--json]
+oslone games add <exe> [--name <name>] [--prefix <name>]
                             [--proton <version>] [--args <string>]...
                             [--app-id <id>]
-openlauncher games scan [folder] [--add] [--json]
-openlauncher games edit <game> [--name <n>] [--proton <v|default>]
+oslone games scan [folder] [--add] [--json]
+oslone games edit <game> [--name <n>] [--proton <v|default>]
                                [--prefix <p>] [--args <string>]...
                                [--app-id <id>]
-openlauncher games remove <game> [--force]
-openlauncher games artwork <game> [--refresh] [--json]
+oslone games remove <game> [--force]
+oslone games artwork <game> [--refresh] [--json]
 ```
 
 - `add` registers a standalone `.exe` wherever it lives (relative paths, `~`,
@@ -214,7 +216,7 @@ openlauncher games artwork <game> [--refresh] [--json]
 - A numeric Steam App ID enables artwork. Resolution order: a valid
   `steam_appid.txt` beside the game `.exe` first, then the App ID saved in
   `data/library.json`, then an optional prompt. `steam_appid.txt` is only ever
-  read — OpenLauncher never creates or modifies it, so read-only game folders
+  read — Oslone never creates or modifies it, so read-only game folders
   work when you enter the App ID interactively and it is saved to the library.
 - An invalid `steam_appid.txt` shows a warning, falls back to the saved library
   ID, and otherwise leaves artwork missing. Folder scans never prompt for IDs;
@@ -238,11 +240,11 @@ openlauncher games artwork <game> [--refresh] [--json]
 ### Proton-GE runtimes (`proton`)
 
 ```sh
-openlauncher proton list [--json]
-openlauncher proton available [--refresh] [--json]
-openlauncher proton install [latest|<tag>|<suffix>]
-openlauncher proton default <version>
-openlauncher proton remove <version> [--force]
+oslone proton list [--json]
+oslone proton available [--refresh] [--json]
+oslone proton install [latest|<tag>|<suffix>]
+oslone proton default <version>
+oslone proton remove <version> [--force]
 ```
 
 - Releases are fetched from `GloriousEggroll/proton-ge-custom` on GitHub and cached
@@ -262,11 +264,11 @@ openlauncher proton remove <version> [--force]
 ### Prefixes (`prefix`)
 
 ```sh
-openlauncher prefix list [--json]
-openlauncher prefix create <name>
-openlauncher prefix bind <game> <prefix>
-openlauncher prefix reset <name> [--force]
-openlauncher prefix remove <name> [--force]
+oslone prefix list [--json]
+oslone prefix create <name>
+oslone prefix bind <game> <prefix>
+oslone prefix reset <name> [--force]
+oslone prefix remove <name> [--force]
 ```
 
 - Prefixes live in `<root>/prefixes/<name>/` and are passed to Proton as
@@ -282,13 +284,13 @@ openlauncher prefix remove <name> [--force]
 ### Settings & diagnostics
 
 ```sh
-openlauncher settings [show] [--json]
-openlauncher settings games-dir <path>
-openlauncher settings reset-games-dir
-openlauncher settings accent <#rrggbb>
-openlauncher settings reset-accent
-openlauncher doctor [--json]
-openlauncher version
+oslone settings [show] [--json]
+oslone settings games-dir <path>
+oslone settings reset-games-dir
+oslone settings accent <#rrggbb>
+oslone settings reset-accent
+oslone doctor [--json]
+oslone version
 ```
 
 - `settings games-dir` changes the lookup folder used by scans (created if
@@ -317,7 +319,7 @@ openlauncher version
 
 ```
 <root>/
-├── openlauncher              portable executable (built)
+├── oslone                    portable executable (built)
 ├── Games/                    default game lookup folder
 ├── runtimes/proton/<tag>/    installed GE-Proton runtimes
 ├── prefixes/<name>/          Windows prefixes
@@ -333,9 +335,9 @@ openlauncher version
     └── compat/               standalone compatibility stub path
 ```
 
-Root resolution: `OPENLAUNCHER_HOME` if set, otherwise the directory containing the
+Root resolution: `OSLONE_HOME` if set, otherwise the directory containing the
 portable executable, otherwise the project root when run from source. Set
-`OPENLAUNCHER_HOME=/path/to/dir` to keep multiple isolated setups (useful for
+`OSLONE_HOME=/path/to/dir` to keep multiple isolated setups (useful for
 testing or separate game collections).
 
 See [docs/architecture.md](docs/architecture.md) for the launch environment,
@@ -343,7 +345,7 @@ installation pipeline, and source map.
 
 ## Standalone launch behavior
 
-OpenLauncher intentionally mirrors proven standalone Proton launch conventions:
+Oslone intentionally mirrors proven standalone Proton launch conventions:
 
 - Runs `<runtime>/proton waitforexitandrun <exe> [args...]` with the working
   directory set to the game's `.exe` folder.
@@ -354,7 +356,7 @@ OpenLauncher intentionally mirrors proven standalone Proton launch conventions:
   requested.
 - Propagates the game process exit code and records launch statistics and logs.
 
-Proton-GE itself still provides the Windows compatibility layer; OpenLauncher
+Proton-GE itself still provides the Windows compatibility layer; Oslone
 does not patch or redistribute Proton.
 
 ## Requirements
@@ -365,7 +367,7 @@ does not patch or redistribute Proton.
   games (depends on the game and Proton)
 - GTK 3 runtime libraries (GTK 3, Cairo, Pango) for the native window; the
   portable binary can still run inline with `--tui` where only a terminal exists
-- Optional: Python 3 with the `venv` module for artwork conversion. OpenLauncher
+- Optional: Python 3 with the `venv` module for artwork conversion. Oslone
   creates its own venv under `data/tools/ascii-venv/` and installs `ascii-magic`
   from PyPI on first use; without Python, artwork stays hidden but games launch
   normally
@@ -398,7 +400,7 @@ does not patch or redistribute Proton.
   binary as a SEA asset, then extracted under `data/cache/window-host/` with
   executable permissions on first use.
 - Artwork is generated by `scripts/render_ascii.py` (bundled as the
-  `openlauncher-render-ascii` SEA asset and extracted under `data/tools/`),
+  `oslone-render-ascii` SEA asset and extracted under `data/tools/`),
   which calls `AsciiArt.from_image(...).to_html_file(..., columns=400,
   width_ratio=2)` for banners and `columns=200` for posters. `src/ui/ascii-art.ts`
   parses the cached HTML into truecolor cells and fits them responsively,

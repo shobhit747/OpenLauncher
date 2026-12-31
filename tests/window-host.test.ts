@@ -12,7 +12,7 @@ import {
 } from '../src/ui/window-host.js';
 
 function makeRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'openlauncher-window-host-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'oslone-window-host-'));
 }
 
 function writeHelper(dir: string, name: string, body: string): string {
@@ -53,7 +53,7 @@ describe('window host', () => {
 
     const stale = path.join(cacheRoot, 'stale-version');
     fs.mkdirSync(stale, { recursive: true });
-    fs.writeFileSync(path.join(stale, 'openlauncher-window'), 'old');
+    fs.writeFileSync(path.join(stale, 'oslone-window'), 'old');
     assert.equal(extractWindowHelper(paths, first), target);
     assert.equal(fs.existsSync(stale), false);
 
@@ -66,9 +66,9 @@ describe('window host', () => {
 
   it('resolves an explicit helper and reports missing helpers cleanly', () => {
     const helper = writeHelper(root, 'fake-helper', 'printf READY\\\\n');
-    assert.equal(resolveWindowHelper(getPaths(root), { OPENLAUNCHER_WINDOW_HELPER: helper }), helper);
+    assert.equal(resolveWindowHelper(getPaths(root), { OSLONE_WINDOW_HELPER: helper }), helper);
     assert.throws(
-      () => resolveWindowHelper(getPaths(root), { OPENLAUNCHER_WINDOW_HELPER: path.join(root, 'missing') }),
+      () => resolveWindowHelper(getPaths(root), { OSLONE_WINDOW_HELPER: path.join(root, 'missing') }),
       /Window host helper not found/,
     );
     assert.throws(() => resolveWindowHelper(getPaths(root), {}), /has not been built/);
@@ -81,15 +81,15 @@ describe('window host', () => {
       'ready-helper',
       [
         '{',
-        '  printf "HOME=%s\\n" "$OPENLAUNCHER_HOME"',
+        '  printf "HOME=%s\\n" "$OSLONE_HOME"',
         '  printf "NO_COLOR=%s\\n" "${NO_COLOR-__unset__}"',
-        '  printf "ACCENT=%s\\n" "$OPENLAUNCHER_ACCENT"',
-        '  printf "HOST=%s\\n" "$OPENLAUNCHER_WINDOW_HOST"',
+        '  printf "ACCENT=%s\\n" "$OSLONE_ACCENT"',
+        '  printf "HOST=%s\\n" "$OSLONE_WINDOW_HOST"',
         '  printf "TITLE=%s\\n" "$2"',
         '  printf "SEP=%s\\n" "$3"',
         '  printf "CHILD=%s\\n" "$4"',
         '  printf "ARGS=%s\\n" "$*"',
-        '} > "$OPENLAUNCHER_HOME/helper-capture.txt"',
+        '} > "$OSLONE_HOME/helper-capture.txt"',
         'printf "READY\\n"',
       ].join('\n'),
     );
@@ -99,7 +99,7 @@ describe('window host', () => {
       color: true,
       accentColor: '#FF8844',
       timeoutMs: 5000,
-      env: { ...process.env, OPENLAUNCHER_HOME: '/wrong-root', NO_COLOR: '1' },
+      env: { ...process.env, OSLONE_HOME: '/wrong-root', NO_COLOR: '1' },
     });
     assert.equal(result.started, true, JSON.stringify(result));
     if (!result.started) return;
@@ -110,7 +110,7 @@ describe('window host', () => {
     assert.match(capture, /^NO_COLOR=__unset__$/m);
     assert.match(capture, /^ACCENT=#ff8844$/m);
     assert.match(capture, /^HOST=1$/m);
-    assert.match(capture, /^TITLE=OpenLauncher$/m);
+    assert.match(capture, /^TITLE=Oslone$/m);
     assert.match(capture, /^SEP=--$/m);
     assert.match(capture, new RegExp(`^CHILD=${process.execPath.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}$`, 'm'));
     assert.match(capture, /^ARGS=.*--tui/m);
@@ -121,7 +121,7 @@ describe('window host', () => {
     const helper = writeHelper(
       root,
       'color-helper',
-      'printf "%s" "${NO_COLOR-__unset__}" > "$OPENLAUNCHER_HOME/no-color.txt"\nprintf "READY\\n"',
+      'printf "%s" "${NO_COLOR-__unset__}" > "$OSLONE_HOME/no-color.txt"\nprintf "READY\\n"',
     );
     const result = await launchInWindow(paths, {
       helperPath: helper,

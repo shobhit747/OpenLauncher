@@ -116,7 +116,7 @@ export function runDoctor(paths: AppPaths): DoctorCheck[] {
       detail: `ascii-magic ${ASCII_MAGIC_VERSION} in data/tools/ascii-venv`,
     });
   } else {
-    const systemPython = process.env.OPENLAUNCHER_PYTHON?.trim() || 'python3';
+    const systemPython = process.env.OSLONE_PYTHON?.trim() || 'python3';
     const probe = spawnSync(systemPython, ['-c', 'import venv, ensurepip'], {
       encoding: 'utf8',
       timeout: 5000,
@@ -144,7 +144,7 @@ export function runDoctor(paths: AppPaths): DoctorCheck[] {
       status: 'warn',
       label: 'Proton-GE',
       detail: 'No runtime installed yet',
-      hint: 'Run "openlauncher proton install latest".',
+      hint: 'Run "oslone proton install latest".',
     });
   } else if (config.defaultProton && !isProtonInstalled(paths, config.defaultProton)) {
     checks.push({
@@ -158,7 +158,7 @@ export function runDoctor(paths: AppPaths): DoctorCheck[] {
       status: 'warn',
       label: 'Proton-GE',
       detail: `${runtimes.length} installed, but no default selected`,
-      hint: 'Run "openlauncher proton default <version>".',
+      hint: 'Run "oslone proton default <version>".',
     });
   } else {
     checks.push({
@@ -175,7 +175,7 @@ export function runDoctor(paths: AppPaths): DoctorCheck[] {
       status: 'warn',
       label: 'Library',
       detail: 'No games registered yet',
-      hint: `Drop standalone games into ${paths.defaultGamesDir} and run "openlauncher games scan".`,
+      hint: `Drop standalone games into ${paths.defaultGamesDir} and run "oslone games scan".`,
     });
   } else if (missing.length > 0) {
     checks.push({

@@ -86,7 +86,7 @@ export async function runSettingsScreen(session: TerminalSession, paths: AppPath
       {
         value: 'games-dir',
         label: 'Change games folder…',
-        hint: isDefaultDir ? 'Currently the built-in Games/ folder inside OpenLauncher' : 'Point scans at a different folder',
+        hint: isDefaultDir ? 'Currently the built-in Games/ folder inside Oslone' : 'Point scans at a different folder',
       },
       {
         value: 'reset-dir',
@@ -108,7 +108,7 @@ export async function runSettingsScreen(session: TerminalSession, paths: AppPath
       },
       { value: 'sep2', label: '', separator: true },
       { value: 'doctor', label: 'System check', hint: 'Verify tools, folders, GPU access, and runtimes' },
-      { value: 'about', label: 'About OpenLauncher', hint: `Version ${APP_VERSION}` },
+      { value: 'about', label: 'About Oslone', hint: `Version ${APP_VERSION}` },
       { value: 'back', label: 'Back', hint: 'Return to the home screen' },
     ];
 
@@ -237,7 +237,7 @@ export async function runSettingsScreen(session: TerminalSession, paths: AppPath
       await messageScreen(session, {
         chrome,
         tone: 'info',
-        title: `OpenLauncher ${APP_VERSION}`,
+        title: `Oslone ${APP_VERSION}`,
         lines: [
           'A standalone, portable launcher for Windows games on Linux.',
           'It downloads GE-Proton runtimes from GitHub, keeps one isolated prefix per game (or shared',

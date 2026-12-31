@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build a self-contained `./openlauncher` executable.
+ * Build a self-contained `./oslone` executable.
  *
  * 1. The small GTK3/Cairo/Pango window host is compiled from native/window.c.
  * 2. esbuild bundles the TypeScript entry point into one CommonJS file.
@@ -17,12 +17,12 @@ import { inject } from 'postject';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const buildDir = path.join(projectRoot, 'build');
-const bundlePath = path.join(buildDir, 'openlauncher.cjs');
+const bundlePath = path.join(buildDir, 'oslone.cjs');
 const seaConfigPath = path.join(buildDir, 'sea-config.json');
 const seaBlobPath = path.join(buildDir, 'sea-prep.blob');
-const outputPath = path.join(projectRoot, 'openlauncher');
+const outputPath = path.join(projectRoot, 'oslone');
 const helperSourcePath = path.join(projectRoot, 'native', 'window.c');
-const helperPath = path.join(buildDir, 'openlauncher-window');
+const helperPath = path.join(buildDir, 'oslone-window');
 const renderScriptPath = path.join(projectRoot, 'scripts', 'render_ascii.py');
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
 
@@ -103,8 +103,8 @@ async function main() {
         useSnapshot: false,
         useCodeCache: false,
         assets: {
-          'openlauncher-window': windowHelper,
-          'openlauncher-render-ascii': renderScriptPath,
+          'oslone-window': windowHelper,
+          'oslone-render-ascii': renderScriptPath,
         },
       },
       null,
@@ -121,7 +121,7 @@ async function main() {
   if (blob.status !== 0) throw new Error(`Node SEA blob generation failed (exit ${blob.status ?? 'signal'}).`);
 
   console.log('Preparing executable...');
-  // Build into a sibling temp file and rename so a running OpenLauncher binary
+  // Build into a sibling temp file and rename so a running Oslone binary
   // never blocks the build with ETXTBSY and readers see an atomic swap.
   const tempOutputPath = `${outputPath}.tmp-${process.pid}`;
   try {

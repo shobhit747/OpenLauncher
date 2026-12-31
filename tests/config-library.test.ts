@@ -24,7 +24,7 @@ import {
 import { ensureLayout, getPaths, type AppPaths } from '../src/core/paths.js';
 
 function makeRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'openlauncher-lib-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'oslone-lib-'));
 }
 
 function writeExe(file: string, content = 'MZ'): void {

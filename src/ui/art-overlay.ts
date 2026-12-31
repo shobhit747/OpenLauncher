@@ -109,7 +109,7 @@ export function buildArtOverlayClearSequence(slot?: ArtOverlaySlot): string {
 
 /** True when the TUI runs inside the native GTK window helper with colour enabled. */
 export function nativeArtOverlaysEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.OPENLAUNCHER_WINDOW_HOST === '1' && colorEnabled();
+  return env.OSLONE_WINDOW_HOST === '1' && colorEnabled();
 }
 
 /** Build one overlay frame (or null when the grid cannot be sent). */

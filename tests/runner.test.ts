@@ -41,7 +41,7 @@ exit "\${OL_TEST_EXIT:-0}"
 `;
 
 function makeRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'openlauncher-runner-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'oslone-runner-'));
 }
 
 function writeExe(file: string): void {

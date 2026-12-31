@@ -27,7 +27,7 @@ import {
 const sha512 = (data: Buffer | string): string => createHash('sha512').update(data).digest('hex');
 
 function makeRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'openlauncher-proton-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'oslone-proton-'));
 }
 
 function writeExe(file: string): void {

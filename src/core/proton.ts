@@ -121,7 +121,7 @@ function chooseAsset(
   };
 }
 
-/** Convert a GitHub releases payload into the compact shape OpenLauncher uses. */
+/** Convert a GitHub releases payload into the compact shape Oslone uses. */
 export function parseReleasesPayload(payload: unknown, arch: string = process.arch): ProtonRelease[] {
   if (!Array.isArray(payload)) return [];
   const releases: ProtonRelease[] = [];
@@ -197,7 +197,7 @@ function writeReleaseCache(paths: AppPaths, releases: ProtonRelease[], fetchedAt
 function githubHeaders(token?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': `OpenLauncher/${APP_VERSION}`,
+    'User-Agent': `Oslone/${APP_VERSION}`,
     'X-GitHub-Api-Version': '2022-11-28',
   };
   const auth = token ?? process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN;
@@ -292,7 +292,7 @@ export function resolveRelease(releases: ProtonRelease[], query?: string): Proto
     const latest = latestRelease(releases);
     if (!latest) {
       throw new LauncherError('No installable GE-Proton release was found.', {
-        hint: 'Try refreshing with "openlauncher proton available --refresh".',
+        hint: 'Try refreshing with "oslone proton available --refresh".',
       });
     }
     return latest;
@@ -316,7 +316,7 @@ export function resolveRelease(releases: ProtonRelease[], query?: string): Proto
     });
   }
   throw new LauncherError(`No Proton-GE release matches "${q}".`, {
-    hint: 'Run "openlauncher proton available" to see downloadable versions.',
+    hint: 'Run "oslone proton available" to see downloadable versions.',
   });
 }
 
@@ -353,7 +353,7 @@ export function resolveInstalledTag(paths: AppPaths, query: string): string {
   const q = query.trim();
   if (!q) {
     throw new LauncherError('No Proton runtime specified.', {
-      hint: 'Run "openlauncher proton list" to see installed runtimes.',
+      hint: 'Run "oslone proton list" to see installed runtimes.',
     });
   }
   const tags = installedProtonTags(paths);
@@ -374,7 +374,7 @@ export function resolveInstalledTag(paths: AppPaths, query: string): string {
   throw new LauncherError(`Proton runtime "${q}" is not installed.`, {
     hint: tags.length
       ? `Installed runtimes: ${tags.join(', ')}`
-      : 'Install one with "openlauncher proton install latest".',
+      : 'Install one with "oslone proton install latest".',
   });
 }
 
@@ -566,7 +566,7 @@ async function fetchChecksum(
   let response: Response;
   try {
     response = await fetchImpl(url, {
-      headers: { 'User-Agent': `OpenLauncher/${APP_VERSION}` },
+      headers: { 'User-Agent': `Oslone/${APP_VERSION}` },
       signal: AbortSignal.timeout(20000),
     });
   } catch {
@@ -640,7 +640,7 @@ export async function installProton(
     let response: Response;
     try {
       response = await fetchImpl(release.asset.url, {
-        headers: { 'User-Agent': `OpenLauncher/${APP_VERSION}` },
+        headers: { 'User-Agent': `Oslone/${APP_VERSION}` },
         redirect: 'follow',
         signal: AbortSignal.timeout(30 * 60 * 1000),
       });

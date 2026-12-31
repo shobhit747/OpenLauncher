@@ -1,8 +1,8 @@
 /*
- * openlauncher-window — a tiny GTK3 host for OpenLauncher's terminal UI.
+ * oslone-window — a tiny GTK3 host for Oslone's terminal UI.
  *
  * The native helper owns a real application window and runs the existing
- * OpenLauncher TUI in a PTY. Output from the TUI is parsed into a cell grid
+ * Oslone TUI in a PTY. Output from the TUI is parsed into a cell grid
  * and painted with Cairo/Pango; keyboard, mouse, wheel and resize events are
  * translated back to the terminal sequences the TUI already understands.
  */
@@ -190,7 +190,7 @@ static int codepoint_width(uint32_t cp) {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Terminal emulator (the subset emitted by the OpenLauncher TUI)            */
+/* Terminal emulator (the subset emitted by the Oslone TUI)                  */
 /* ------------------------------------------------------------------------- */
 
 typedef enum {
@@ -1621,7 +1621,7 @@ static gboolean on_pty_ready(GIOChannel *source, GIOCondition condition, gpointe
       uint8_t *accent = app->term.accent_rgb;
       char markup[128];
       snprintf(markup, sizeof(markup),
-               "<span foreground=\"#%02x%02x%02x\">\xe2\x97\x86</span>  OpenLauncher",
+               "<span foreground=\"#%02x%02x%02x\">\xe2\x97\x86</span>  Oslone",
                accent[0], accent[1], accent[2]);
       gtk_label_set_markup(GTK_LABEL(app->brand), markup);
       app->term.accent_dirty = 0;
@@ -1777,31 +1777,31 @@ static void setup_metrics(App *app) {
 static void install_css(void) {
   static const char *css =
       "window, window.background { background-color: #000000; }\n"
-      "headerbar.openlauncher-headerbar { background-image: none; background-color: #000000;"
+      "headerbar.oslone-headerbar { background-image: none; background-color: #000000;"
       " border-bottom: 1px solid #26262b; box-shadow: none; min-height: 46px;"
       " padding: 0 8px; color: #a1a1aa; }\n"
-      "headerbar.openlauncher-headerbar .openlauncher-brand { color: #f4f4f5;"
+      "headerbar.oslone-headerbar .oslone-brand { color: #f4f4f5;"
       " font-weight: 600; font-size: 13px; letter-spacing: 0.2px; }\n"
       /* Use our own title-button class rather than GTK's titlebutton class so */
       /* desktop themes cannot swap in larger hover icons or animated transforms. */
-      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton {"
+      "headerbar.oslone-headerbar button.oslone-titlebutton {"
       " background-image: none; background-color: transparent; border: 1px solid transparent;"
       " box-shadow: none; text-shadow: none; -gtk-icon-shadow: none;"
       " -gtk-icon-transform: none; transition: none; color: #a1a1aa;"
       " min-width: 22px; min-height: 22px; padding: 0; border-radius: 5px;"
       " font-size: 14px; font-weight: 500; }\n"
-      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:hover,"
-      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:active,"
-      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:focus,"
-      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:backdrop,"
-      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:checked {"
+      "headerbar.oslone-headerbar button.oslone-titlebutton:hover,"
+      "headerbar.oslone-headerbar button.oslone-titlebutton:active,"
+      "headerbar.oslone-headerbar button.oslone-titlebutton:focus,"
+      "headerbar.oslone-headerbar button.oslone-titlebutton:backdrop,"
+      "headerbar.oslone-headerbar button.oslone-titlebutton:checked {"
       " background-image: none; box-shadow: none; text-shadow: none;"
       " -gtk-icon-shadow: none; -gtk-icon-transform: none; transition: none; }\n"
-      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:hover {"
+      "headerbar.oslone-headerbar button.oslone-titlebutton:hover {"
       " background-color: #0c0c0e; border-color: #26262b; color: #f4f4f5; }\n"
-      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton:active {"
+      "headerbar.oslone-headerbar button.oslone-titlebutton:active {"
       " background-color: #26262b; }\n"
-      "headerbar.openlauncher-headerbar button.openlauncher-titlebutton.close:hover {"
+      "headerbar.oslone-headerbar button.oslone-titlebutton.close:hover {"
       " background-color: #0c0c0e; border-color: #f87171; color: #f87171; }\n";
   GtkCssProvider *provider = gtk_css_provider_new();
   gtk_css_provider_load_from_data(provider, css, -1, NULL);
@@ -1842,7 +1842,7 @@ static GtkWidget *make_title_button(App *app, const char *label, const char *nam
   gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
   gtk_widget_set_tooltip_text(button, name);
   GtkStyleContext *style = gtk_widget_get_style_context(button);
-  gtk_style_context_add_class(style, "openlauncher-titlebutton");
+  gtk_style_context_add_class(style, "oslone-titlebutton");
   if (strcmp(name, "Close") == 0) gtk_style_context_add_class(style, "close");
   g_signal_connect(button, "clicked", callback, app);
   return button;
@@ -1853,7 +1853,7 @@ static void create_window(App *app, const char *title) {
 
   app->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   gtk_window_set_title(GTK_WINDOW(app->window), title);
-  gtk_window_set_role(GTK_WINDOW(app->window), "openlauncher");
+  gtk_window_set_role(GTK_WINDOW(app->window), "oslone");
   g_signal_connect(app->window, "delete-event", G_CALLBACK(on_delete_event), app);
   g_signal_connect(app->window, "destroy", G_CALLBACK(on_window_destroy), app);
   g_signal_connect(app->window, "key-press-event", G_CALLBACK(on_key_press), app);
@@ -1862,17 +1862,17 @@ static void create_window(App *app, const char *title) {
   gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(app->header), FALSE);
   gtk_header_bar_set_decoration_layout(GTK_HEADER_BAR(app->header), "");
   gtk_style_context_add_class(gtk_widget_get_style_context(app->header),
-                              "openlauncher-headerbar");
+                              "oslone-headerbar");
 
   app->brand = gtk_label_new(NULL);
-  gtk_style_context_add_class(gtk_widget_get_style_context(app->brand), "openlauncher-brand");
+  gtk_style_context_add_class(gtk_widget_get_style_context(app->brand), "oslone-brand");
   gtk_widget_set_margin_start(app->brand, 6);
   gtk_header_bar_pack_start(GTK_HEADER_BAR(app->header), app->brand);
   {
     uint8_t *accent = app->term.accent_rgb;
     char markup[128];
     snprintf(markup, sizeof(markup),
-             "<span foreground=\"#%02x%02x%02x\">\xe2\x97\x86</span>  OpenLauncher",
+             "<span foreground=\"#%02x%02x%02x\">\xe2\x97\x86</span>  Oslone",
              accent[0], accent[1], accent[2]);
     gtk_label_set_markup(GTK_LABEL(app->brand), markup);
   }
@@ -1922,7 +1922,7 @@ static int spawn_child(App *app, char **child_argv) {
   int master = -1;
   pid_t pid = forkpty(&master, NULL, NULL, &ws);
   if (pid < 0) {
-    perror("openlauncher-window: forkpty");
+    perror("oslone-window: forkpty");
     return -1;
   }
   if (pid == 0) {
@@ -1933,7 +1933,7 @@ static int spawn_child(App *app, char **child_argv) {
     }
     setenv("TERM", "xterm-256color", 1);
     execvp(child_argv[0], child_argv);
-    dprintf(STDERR_FILENO, "openlauncher-window: cannot run %s: %s\r\n",
+    dprintf(STDERR_FILENO, "oslone-window: cannot run %s: %s\r\n",
             child_argv[0], strerror(errno));
     _exit(127);
   }
@@ -1960,7 +1960,7 @@ static int run_window(const char *title, char **child_argv) {
 
   terminal_init(&app->term, DEFAULT_COLS, DEFAULT_ROWS);
   {
-    const char *accent_env = g_getenv("OPENLAUNCHER_ACCENT");
+    const char *accent_env = g_getenv("OSLONE_ACCENT");
     if (accent_env != NULL) {
       terminal_set_accent_hex(&app->term, accent_env);
       app->term.accent_dirty = 0;
@@ -2030,7 +2030,7 @@ static int run_window(const char *title, char **child_argv) {
 #define SELFTEST_CHECK(cond, message)                                                \
   do {                                                                               \
     if (!(cond)) {                                                                   \
-      fprintf(stderr, "openlauncher-window self-test failed: %s (line %d)\n",        \
+      fprintf(stderr, "oslone-window self-test failed: %s (line %d)\n",              \
               message, __LINE__);                                                    \
       return 1;                                                                      \
     }                                                                                \
@@ -2168,12 +2168,12 @@ static int run_self_test(void) {
   SELFTEST_CHECK(term.cursor_y == 1 && color_equal(grid_at(&term.grid, 0, 1)->bg, color_index(16)), "row background");
 
   terminal_free(&term);
-  printf("openlauncher-window self-test: ok\n");
+  printf("oslone-window self-test: ok\n");
   return 0;
 }
 
 int main(int argc, char **argv) {
-  const char *title = "OpenLauncher";
+  const char *title = "Oslone";
   const char *child_start = NULL;
   gboolean self_test = FALSE;
 
@@ -2186,7 +2186,7 @@ int main(int argc, char **argv) {
       if (i + 1 < argc) child_start = argv[i + 1];
       break;
     } else if (argv[i][0] == '-') {
-      fprintf(stderr, "openlauncher-window: unknown option %s\n", argv[i]);
+      fprintf(stderr, "oslone-window: unknown option %s\n", argv[i]);
       return 2;
     } else {
       child_start = argv[i];
@@ -2196,7 +2196,7 @@ int main(int argc, char **argv) {
 
   if (self_test) return run_self_test();
   if (child_start == NULL) {
-    fprintf(stderr, "usage: openlauncher-window [--title TITLE] -- PROGRAM [ARGS...]\n");
+    fprintf(stderr, "usage: oslone-window [--title TITLE] -- PROGRAM [ARGS...]\n");
     return 2;
   }
 
@@ -2215,8 +2215,8 @@ int main(int argc, char **argv) {
   for (int i = 0; i < count; i++) child_argv[i] = g_strdup(argv[first + i]);
 
   setlocale(LC_ALL, "");
-  g_set_prgname("openlauncher");
-  g_set_application_name("OpenLauncher");
+  g_set_prgname("oslone");
+  g_set_application_name("Oslone");
   signal(SIGPIPE, SIG_IGN);
 
   /* Use core X11 input so wheel buttons reliably arrive as GDK_SCROLL_UP/DOWN
@@ -2227,13 +2227,13 @@ int main(int argc, char **argv) {
   char **fake_argv_p = fake_argv;
   int fake_argc = 1;
   if (!gtk_init_check(&fake_argc, &fake_argv_p)) {
-    fprintf(stderr, "openlauncher-window: could not open a graphical display.\n");
+    fprintf(stderr, "oslone-window: could not open a graphical display.\n");
     for (int i = 0; i < count; i++) g_free(child_argv[i]);
     g_free(child_argv);
     g_free(title_copy);
     return 2;
   }
-  gdk_set_program_class("OpenLauncher");
+  gdk_set_program_class("Oslone");
 
   int result = run_window(title_copy, child_argv);
 

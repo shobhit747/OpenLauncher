@@ -1,14 +1,15 @@
 # Changelog
 
-All notable changes to OpenLauncher are documented in this file.
+All notable changes to Oslone are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.1.0] - 2026-12-31
 
-The first public release of **OpenLauncher**, a standalone TypeScript CLI/TUI
-launcher for running Windows `.exe` games on Linux through **Proton-GE**.
+The first public release of **Oslone** — the standalone launcher for Windows
+games on Linux. It is a TypeScript CLI/TUI launcher that runs Windows `.exe`
+games through **Proton-GE**.
 
 ### Release summary
 
@@ -32,13 +33,13 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 - Single-folder data model: everything lives under one launcher root, including
   games lookup folder, runtimes, prefixes, configuration, library, caches, logs,
   locks, and compatibility data.
-- Root resolution order: `OPENLAUNCHER_HOME`, then the directory containing the
+- Root resolution order: `OSLONE_HOME`, then the directory containing the
   portable single executable, then the project root when running from source.
 - Default portable directory layout:
 
   ```text
   <root>/
-  ├── openlauncher                 built single-file executable
+  ├── oslone                       built single-file executable
   ├── Games/                       default lookup folder
   ├── runtimes/proton/<tag>/       installed GE-Proton runtimes
   ├── prefixes/<name>/             Windows prefixes
@@ -177,7 +178,7 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 - `prefix create <name>` creates an empty prefix directory and metadata file.
 - `prefix bind <game> <prefix>` points a game at an existing prefix or creates
   a new one.
-- Prefix metadata stored in `<prefix>/.openlauncher.json` with name, creation
+- Prefix metadata stored in `<prefix>/.oslone.json` with name, creation
   timestamp, last Proton runtime, and last launch timestamp; corrupt metadata is
   repaired safely.
 - Prefix initialization detection based on the Wine `pfx` directory.
@@ -310,17 +311,17 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 - Mode controls:
   - `--window` forces the native window and reports an error if opening fails.
   - `--tui` forces the inline terminal interface.
-  - `OPENLAUNCHER_WINDOW=1` requests window mode by default.
-  - `OPENLAUNCHER_TUI=1` requests inline TUI mode by default.
+  - `OSLONE_WINDOW=1` requests window mode by default.
+  - `OSLONE_TUI=1` requests inline TUI mode by default.
   - Automatic window failure falls back to the inline TUI when interactive;
     `--window` and non-interactive runs report the failure.
-- Native helper lookup order: explicit helper path / `OPENLAUNCHER_WINDOW_HELPER`,
-  embedded `openlauncher-window` SEA asset extracted under
-  `data/cache/window-host/<sha256-prefix>/`, or `build/openlauncher-window` in
+- Native helper lookup order: explicit helper path / `OSLONE_WINDOW_HELPER`,
+  embedded `oslone-window` SEA asset extracted under
+  `data/cache/window-host/<sha256-prefix>/`, or `build/oslone-window` in
   source checkouts.
 - Helper cache reuse and stale-version pruning; executable permissions applied
   on extraction with atomic rename.
-- Detached helper process with `OPENLAUNCHER_HOME`, `OPENLAUNCHER_ACCENT`, and
+- Detached helper process with `OSLONE_HOME`, `OSLONE_ACCENT`, and
   resolved colour settings passed through the environment.
 - 15-second `READY` handshake on stdout; the shell returns once the window is
   shown.
@@ -330,7 +331,7 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
   and wide glyphs, basic/256-colour/24-bit SGR attributes, mouse mode toggles,
   synchronized-update frames (`?2026h`/`?2026l`), and private launcher OSC
   sequences.
-- Pure-black GTK window with custom header bar, OpenLauncher brand label,
+- Pure-black GTK window with custom header bar, Oslone brand label,
   minimised/maximised/closed controls, compact 24px title buttons, and
   theme-independent hover/active styling.
 - Window opens at roughly 110×30 character cells and resizes the PTY
@@ -351,7 +352,7 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
   alternate-screen exit, terminal reset, or slot clear.
 - Window close sends SIGHUP to the child process group, escalates to SIGKILL if
   needed, and propagates the child exit status.
-- Standalone `openlauncher-window --self-test` parser check requiring no display,
+- Standalone `oslone-window --self-test` parser check requiring no display,
   run during builds.
 
 #### Theme, colour system, and custom accents
@@ -399,7 +400,7 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 
 - Optional Steam App ID resolution from a valid `steam_appid.txt` beside the
   game `.exe` first, then the App ID saved in `data/library.json`.
-- Read-only handling of `steam_appid.txt`: OpenLauncher never creates, writes,
+- Read-only handling of `steam_appid.txt`: Oslone never creates, writes,
   or modifies it, and works with read-only game folders when the App ID is saved
   in the library.
 - BOM-tolerant file parsing, leading-zero normalization, positive numeric App ID
@@ -422,11 +423,11 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 - Isolated Python environment at `data/tools/ascii-venv/` with pinned
   `ascii-magic==2.7.5`; probes existing environment, recreates broken/missing
   environments from system `python3`, never touches system Python packages, and
-  supports `OPENLAUNCHER_PYTHON` for alternate interpreters.
+  supports `OSLONE_PYTHON` for alternate interpreters.
 - Bundled/extracted `scripts/render_ascii.py` converter using
   `AsciiArt.from_image(...)` and `to_html_file(..., width_ratio=2)`, generated at
   400 columns for banners and 200 columns for posters.
-- `OPENLAUNCHER_RENDER_SCRIPT` override for development/custom converter paths.
+- `OSLONE_RENDER_SCRIPT` override for development/custom converter paths.
 - Cache stores only validated ASCII HTML at
   `data/cache/artwork/<app_id>/banner.html` and `poster.html`, written through
   temporary files with atomic rename and a 16 MiB per-file cap.
@@ -454,22 +455,22 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 #### CLI and automation surface
 
 - Commands and subcommands:
-  - `openlauncher` — interactive launcher in native window or inline TUI.
-  - `openlauncher play [game] [--proton <v>] [--prefix <p>] [--verbose] [--proton-log] [--dry-run] [-- args...]`.
-  - `openlauncher games [list|add|scan|edit|remove|artwork]`.
-  - `openlauncher proton [list|available|install|default|remove]`.
-  - `openlauncher prefix [list|create|bind|reset|remove]`.
-  - `openlauncher settings [show|games-dir|reset-games-dir|accent|reset-accent]`.
-  - `openlauncher doctor [--json]`.
-  - `openlauncher version [--json]`.
-  - `openlauncher help [command]`.
+  - `oslone` — interactive launcher in native window or inline TUI.
+  - `oslone play [game] [--proton <v>] [--prefix <p>] [--verbose] [--proton-log] [--dry-run] [-- args...]`.
+  - `oslone games [list|add|scan|edit|remove|artwork]`.
+  - `oslone proton [list|available|install|default|remove]`.
+  - `oslone prefix [list|create|bind|reset|remove]`.
+  - `oslone settings [show|games-dir|reset-games-dir|accent|reset-accent]`.
+  - `oslone doctor [--json]`.
+  - `oslone version [--json]`.
+  - `oslone help [command]`.
 - Command aliases: `run` → `play`, `library` → `games`, `runtime`/`runtimes` →
   `proton`, `prefixes`/`prefixs` → `prefix`, `config` → `settings`.
 - Subcommand aliases: `ls` → `list`, `rm`/`delete` → `remove`, `new` → `create`.
 - Interactive manager launch from `play` with no game, or `games`/`proton`/
   `prefix`/`settings` with no subcommand in a terminal; non-interactive shells
   default to list/show output where appropriate.
-- `--help` on every command/subcommand and `openlauncher help <topic>` with
+- `--help` on every command/subcommand and `oslone help <topic>` with
   styled terminal help pages.
 - Global options `--window`, `--tui`, `--color`, `--no-color`, `-h`/`--help`,
   with `--` passthrough preserving game arguments.
@@ -479,7 +480,7 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 - Graceful `EPIPE` handling for piped output such as `| head`, exiting quietly.
 - Friendly error formatting with hints for common fixes and non-zero exit codes
   for failed operations and doctor failures.
-- Debug fallback diagnostics when `OPENLAUNCHER_DEBUG` is set and automatic
+- Debug fallback diagnostics when `OSLONE_DEBUG` is set and automatic
   window mode falls back to the terminal.
 
 #### Settings, configuration, and diagnostics
@@ -511,14 +512,14 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
   - Prefix count on disk and free space on the root filesystem.
 - Doctor `--json` output with `ok`, `summary`, and `checks`.
 - Supported user environment variables:
-  - `OPENLAUNCHER_HOME` — isolated launcher root.
-  - `OPENLAUNCHER_TUI=1` — prefer inline TUI.
-  - `OPENLAUNCHER_WINDOW=1` — request native window.
-  - `OPENLAUNCHER_PYTHON` — alternate Python interpreter for the artwork venv.
-  - `OPENLAUNCHER_RENDER_SCRIPT` — alternate artwork converter script.
-  - `OPENLAUNCHER_WINDOW_HELPER` — explicit native window helper binary.
-  - `OPENLAUNCHER_DEBUG` — print window-host fallback diagnostics.
-  - `OPENLAUNCHER_ACCENT` / `OPENLAUNCHER_WINDOW_HOST` — internal window-host
+  - `OSLONE_HOME` — isolated launcher root.
+  - `OSLONE_TUI=1` — prefer inline TUI.
+  - `OSLONE_WINDOW=1` — request native window.
+  - `OSLONE_PYTHON` — alternate Python interpreter for the artwork venv.
+  - `OSLONE_RENDER_SCRIPT` — alternate artwork converter script.
+  - `OSLONE_WINDOW_HELPER` — explicit native window helper binary.
+  - `OSLONE_DEBUG` — print window-host fallback diagnostics.
+  - `OSLONE_ACCENT` / `OSLONE_WINDOW_HOST` — internal window-host
     accent and overlay-host coordination.
   - `GITHUB_TOKEN` / `GH_TOKEN` — authenticated GitHub API requests.
   - `NO_COLOR` — disable ANSI/TUI colour.
@@ -529,7 +530,7 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 - Launch history in `data/logs/launches.jsonl` with one completed launch per
   line.
 - Optional Proton logs in `data/logs/proton/` when `--proton-log` is used.
-- Prefix metadata in `prefixes/<name>/.openlauncher.json`.
+- Prefix metadata in `prefixes/<name>/.oslone.json`.
 - Proton feed cache in `data/cache/proton-releases.json`.
 - Runtime downloads staged under `data/cache/downloads/`.
 - Embedded window helper cached under `data/cache/window-host/<digest>/`.
@@ -542,14 +543,14 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 
 - `npm run build` pipeline:
   1. Compiles the GTK 3/Cairo/Pango window host from `native/window.c` with
-     `cc -O2 -std=c11` and runs `openlauncher-window --self-test`.
+     `cc -O2 -std=c11` and runs `oslone-window --self-test`.
   2. Bundles `src/index.ts` with esbuild as CommonJS targeting Node 22.
   3. Creates a Node Single Executable Application blob with the native helper
-     embedded as `openlauncher-window` and the Python converter embedded as
-     `openlauncher-render-ascii`.
+     embedded as `oslone-window` and the Python converter embedded as
+     `oslone-render-ascii`.
   4. Copies the running Node binary to a temporary output and injects the SEA
      blob with `postject`.
-  5. Atomically renames the finished executable to `./openlauncher` so a running
+  5. Atomically renames the finished executable to `./oslone` so a running
      launcher does not block rebuilds with `ETXTBSY`.
 - Single-file portable executable runs without Node or npm; GTK 3 runtime
   libraries are needed only for the native window, and Python 3 only for
@@ -564,10 +565,10 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
   ARM64 runners with matching Node.js architectures.
 - Each release job installs GTK/Cairo/Pango build dependencies, runs `npm ci`,
   runs typecheck and tests, builds the portable executable, verifies
-  `./openlauncher version`, and uploads architecture-named artifacts.
+  `./oslone version`, and uploads architecture-named artifacts.
 - Release artifacts:
-  - `openlauncher-linux-x86_64` and `openlauncher-linux-x86_64.sha256`
-  - `openlauncher-linux-arm64` and `openlauncher-linux-arm64.sha256`
+  - `oslone-linux-x86_64` and `oslone-linux-x86_64.sha256`
+  - `oslone-linux-arm64` and `oslone-linux-arm64.sha256`
 - Release job downloads both artifact sets, creates a **draft** GitHub Release
   with `CHANGELOG.md` as the release notes, uploads assets, and prints release
   details.
@@ -638,7 +639,7 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 - Prefix listings and details hide missing/deleted prefix directories instead
   of showing a `"not created"` state or counting them in prefix totals.
 - `npm run build` writes through a temporary file and renames atomically to
-  avoid `ETXTBSY` when rebuilding while OpenLauncher is running.
+  avoid `ETXTBSY` when rebuilding while Oslone is running.
 - Running-game screen hint explicitly lists `x / ctrl+c exit game` so Ctrl+C is
   documented alongside the `x` key and clickable hint.
 - Launch wait screen tests reset colour state per test so they do not depend on
@@ -681,8 +682,8 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 ### Release artifacts and requirements
 
 - Portable Linux binaries:
-  - `openlauncher-linux-x86_64`
-  - `openlauncher-linux-arm64`
+  - `oslone-linux-x86_64`
+  - `oslone-linux-arm64`
 - SHA-256 checksum files accompany each binary.
 - Linux `x86_64` or `aarch64`/`arm64` release builds; GE-Proton compatibility
   depends on the corresponding runtime archive published by the Proton-GE
@@ -697,4 +698,4 @@ launcher for running Windows `.exe` games on Linux through **Proton-GE**.
 - Build from source: Node.js 22+ (tested on Node 24), npm, C compiler,
   `pkg-config`, and GTK 3/Cairo/Pango development headers.
 
-[0.1.0]: https://github.com/shobhit747/OpenLauncher/releases/tag/v0.1.0
+[0.1.0]: https://github.com/shobhit747/Oslone/releases/tag/v0.1.0

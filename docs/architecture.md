@@ -1,13 +1,13 @@
-# OpenLauncher architecture
+# Oslone architecture
 
-OpenLauncher is a single-folder, standalone launcher for Windows `.exe` games on
+Oslone is a single-folder, standalone launcher for Windows `.exe` games on
 Linux. It uses Proton-GE directly and keeps all state under one root directory.
 
 ## Layout
 
 ```
 <root>/
-├── openlauncher                 portable single-file executable (built, gitignored)
+├── oslone                       portable single-file executable (built, gitignored)
 ├── Games/                       default lookup folder for standalone games
 ├── runtimes/
 │   └── proton/
@@ -34,7 +34,7 @@ Linux. It uses Proton-GE directly and keeps all state under one root directory.
 
 The root is resolved in this order:
 
-1. `OPENLAUNCHER_HOME` (isolated setups and tests)
+1. `OSLONE_HOME` (isolated setups and tests)
 2. the directory containing the portable SEA executable
 3. the project root when running from source with `tsx`
 
@@ -85,7 +85,7 @@ The root is resolved in this order:
   (`AsciiArt.from_image(...)` + `to_html_file(..., columns=..., width_ratio=2)`).
 - `scripts/build.mjs` — compile the window host → esbuild bundle → Node SEA blob
   with the helper and converter script embedded as assets → `postject` injection
-  into a copy of portable Node at `./openlauncher`.
+  into a copy of portable Node at `./oslone`.
 
 ## Launch model
 
@@ -112,7 +112,7 @@ The launch command is:
 Arguments after `--` are passed to the game; arguments saved on the library entry
 come first. `PROTON_LOG=1` writes Proton logs under `data/logs/proton/`.
 
-While a game runs, OpenLauncher holds an exclusive lock file in `data/locks/` for
+While a game runs, Oslone holds an exclusive lock file in `data/locks/` for
 the prefix (stale locks from dead processes are cleaned up). On exit it propagates
 the game's exit code (128 + signal number when killed by a signal), updates play
 count/time in the library, records the launch in `data/logs/launches.jsonl`, and
@@ -161,8 +161,8 @@ Game artwork is optional and entirely non-blocking; no launch path depends on it
 3. **Conversion**: `ensureAsciiVenv` probes `data/tools/ascii-venv/bin/python`
    and, when missing or broken, creates a fresh venv from system `python3` and
    installs pinned `ascii-magic==2.7.5` into it (never system site-packages;
-   `OPENLAUNCHER_PYTHON` can point at an alternate system interpreter).
-   `resolveRenderScript` uses the `openlauncher-render-ascii` SEA asset extracted
+   `OSLONE_PYTHON` can point at an alternate system interpreter).
+   `resolveRenderScript` uses the `oslone-render-ascii` SEA asset extracted
    under `data/tools/render_ascii.py` (or `scripts/render_ascii.py` in a source
    checkout). The converter runs the banner at `columns=400` and the poster at
    `columns=200` with `width_ratio=2` and emits HTML matching
@@ -196,25 +196,25 @@ Game artwork is optional and entirely non-blocking; no launch path depends on it
 
 ## Native window host
 
-When launched with no command, OpenLauncher chooses its interactive mode:
+When launched with no command, Oslone chooses its interactive mode:
 
 - `--window` forces the native window and reports an error if opening fails.
-- `--tui` (or `OPENLAUNCHER_TUI=1`) forces the inline terminal interface.
-- `OPENLAUNCHER_WINDOW=1` requests the native window like `--window`.
+- `--tui` (or `OSLONE_TUI=1`) forces the inline terminal interface.
+- `OSLONE_WINDOW=1` requests the native window like `--window`.
 - Otherwise, a graphical session (`DISPLAY` or `WAYLAND_DISPLAY`) selects the
   window even if stdout is not a TTY; no display selects the inline TUI.
 - In automatic mode, a failed window launch falls back to the inline TUI when
   stdin and stdout are terminals; otherwise the failure is reported.
 
-The host (`src/ui/window-host.ts`) locates the helper (`OPENLAUNCHER_WINDOW_HELPER`,
-then the embedded `openlauncher-window` SEA asset extracted to
-`data/cache/window-host/<digest>/`, then `build/openlauncher-window` in source
-checkouts), spawns it detached with `OPENLAUNCHER_HOME`, `OPENLAUNCHER_ACCENT` (the
+The host (`src/ui/window-host.ts`) locates the helper (`OSLONE_WINDOW_HELPER`,
+then the embedded `oslone-window` SEA asset extracted to
+`data/cache/window-host/<digest>/`, then `build/oslone-window` in source
+checkouts), spawns it detached with `OSLONE_HOME`, `OSLONE_ACCENT` (the
 configured accent or the rose default), and the resolved `NO_COLOR` setting,
 and waits up to 15 seconds for `READY` on stdout. The child also emits an
 `OSC 777;accent=<hex>` sequence when the accent changes, which the helper uses
 to repaint its header diamond live while the picker previews colours. The helper
-re-executes OpenLauncher with `--tui`: SEA binaries run `process.execPath --tui`,
+re-executes Oslone with `--tui`: SEA binaries run `process.execPath --tui`,
 while source runs reuse the current Node loader arguments and entry point. It
 sets `TERM=xterm-256color` and turns off `OPOST` in the PTY child so the TUI's
 `\r\n` sequences arrive unchanged.
@@ -247,7 +247,7 @@ helper exits with the child's status.
 
 The helper is compiled from `native/window.c` by `npm run build`
 (`cc -O2 -std=c11` with `pkg-config` flags for `gtk+-3.0`, `cairo`, and
-`pangocairo`, plus `-lutil`). Build verifies `openlauncher-window --self-test`,
+`pangocairo`, plus `-lutil`). Build verifies `oslone-window --self-test`,
 which exercises the parser without a display, then embeds the binary in the SEA
 asset table.
 
@@ -269,12 +269,12 @@ Set `GITHUB_TOKEN` (or `GH_TOKEN`) to authenticate GitHub API requests.
 
 ## Build
 
-`scripts/build.mjs` compiles `native/window.c` into `build/openlauncher-window`
+`scripts/build.mjs` compiles `native/window.c` into `build/oslone-window`
 and runs its `--self-test`, bundles `src/index.ts` with esbuild (CommonJS, Node
 target), generates a SEA preparation blob with `node --experimental-sea-config`
-including the helper as the `openlauncher-window` asset and
-`scripts/render_ascii.py` as the `openlauncher-render-ascii` asset, copies the
-running Node binary to `./openlauncher`, and injects the blob with `postject`.
+including the helper as the `oslone-window` asset and
+`scripts/render_ascii.py` as the `oslone-render-ascii` asset, copies the
+running Node binary to `./oslone`, and injects the blob with `postject`.
 The resulting executable runs on Linux without Node or npm installed; the GTK
 3/Cairo/Pango runtime libraries are still needed when opening the native window,
 and Python 3 with `venv` is needed on first use only for optional artwork.

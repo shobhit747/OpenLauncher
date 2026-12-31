@@ -10,7 +10,7 @@ export type ArtworkKind = (typeof ARTWORK_KINDS)[number];
 
 /** Pinned converter version, matching the reference ascii-magic output. */
 export const ASCII_MAGIC_VERSION = '2.7.5';
-export const RENDER_SCRIPT_ASSET_KEY = 'openlauncher-render-ascii';
+export const RENDER_SCRIPT_ASSET_KEY = 'oslone-render-ascii';
 const RENDER_SCRIPT_NAME = 'render_ascii.py';
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -266,7 +266,7 @@ async function installAsciiMagic(
 const venvTasks = new Map<string, Promise<AsciiVenv>>();
 
 /**
- * Ensure OpenLauncher's own Python virtual environment contains ascii-magic.
+ * Ensure Oslone's own Python virtual environment contains ascii-magic.
  * System Python is only used to create the venv; packages are never installed
  * into the system interpreter. Failed setups are cleaned up and retried later.
  */
@@ -291,7 +291,7 @@ export function ensureAsciiVenv(paths: Pick<AppPaths, 'dataDir'>, options: Ensur
     options.onProgress?.('Creating isolated converter environment…');
     fs.mkdirSync(path.dirname(dir), { recursive: true });
     if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
-    const systemPython = options.python?.trim() || process.env.OPENLAUNCHER_PYTHON?.trim() || 'python3';
+    const systemPython = options.python?.trim() || process.env.OSLONE_PYTHON?.trim() || 'python3';
     const venvResult = await runProcess(systemPython, ['-m', 'venv', dir], {
       timeoutMs: options.timeoutMs ?? 60000,
       env: { ...process.env, PIP_DISABLE_PIP_VERSION_CHECK: '1' },
@@ -300,7 +300,7 @@ export function ensureAsciiVenv(paths: Pick<AppPaths, 'dataDir'>, options: Ensur
       fs.rmSync(dir, { recursive: true, force: true });
       const detail = processErrorDetail(venvResult, `Could not run ${systemPython} -m venv.`);
       throw new LauncherError('Could not create the isolated artwork converter environment.', {
-        hint: `Python 3 with the venv module is required (set OPENLAUNCHER_PYTHON if python3 is installed elsewhere). ${detail}`,
+        hint: `Python 3 with the venv module is required (set OSLONE_PYTHON if python3 is installed elsewhere). ${detail}`,
       });
     }
 
@@ -365,12 +365,12 @@ export function resolveRenderScript(
   paths: Pick<AppPaths, 'root' | 'dataDir'>,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  const explicit = env.OPENLAUNCHER_RENDER_SCRIPT?.trim();
+  const explicit = env.OSLONE_RENDER_SCRIPT?.trim();
   if (explicit) {
     const candidate = path.resolve(explicit);
     if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
     throw new LauncherError(`ASCII converter script not found at ${candidate}.`, {
-      hint: 'Point OPENLAUNCHER_RENDER_SCRIPT at scripts/render_ascii.py or rebuild OpenLauncher.',
+      hint: 'Point OSLONE_RENDER_SCRIPT at scripts/render_ascii.py or rebuild Oslone.',
     });
   }
 
@@ -378,7 +378,7 @@ export function resolveRenderScript(
     const sea = getSeaModule();
     if (!sea) {
       throw new LauncherError('The ASCII artwork converter is unavailable in this binary.', {
-        hint: 'Rebuild OpenLauncher with "npm run build".',
+        hint: 'Rebuild Oslone with "npm run build".',
       });
     }
     let asset: ArrayBuffer;
@@ -386,7 +386,7 @@ export function resolveRenderScript(
       asset = sea.getAsset(RENDER_SCRIPT_ASSET_KEY);
     } catch {
       throw new LauncherError('The ASCII artwork converter is not embedded in this binary.', {
-        hint: 'Rebuild OpenLauncher with "npm run build".',
+        hint: 'Rebuild Oslone with "npm run build".',
       });
     }
     return extractRenderScript(paths, new Uint8Array(asset));
@@ -410,7 +410,7 @@ export function resolveRenderScript(
     }
   }
   throw new LauncherError('The ASCII artwork converter script is missing.', {
-    hint: 'Rebuild OpenLauncher with "npm run build", or run from the project root.',
+    hint: 'Rebuild Oslone with "npm run build", or run from the project root.',
   });
 }
 
@@ -452,7 +452,7 @@ export async function downloadArtworkImage(
     try {
       response = await fetchImpl(url, {
         signal: controller.signal,
-        headers: { 'User-Agent': `OpenLauncher/${APP_VERSION}` },
+        headers: { 'User-Agent': `Oslone/${APP_VERSION}` },
       });
     } catch (error) {
       if (controller.signal.aborted) {

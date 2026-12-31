@@ -76,8 +76,8 @@ export function renderGamesList(paths: AppPaths, config: Config, library: Librar
           t.soft('No standalone games registered yet.'),
           '',
           `${t.muted('Drop game folders into')} ${t.mintSoft(shortPath(config.gamesDir, boxWidth - 30))}`,
-          `${t.muted('Then scan:')} ${t.mint('openlauncher games scan')}`,
-          `${t.muted('Or add one:')} ${t.mint('openlauncher games add <exe>')}`,
+          `${t.muted('Then scan:')} ${t.mint('oslone games scan')}`,
+          `${t.muted('Or add one:')} ${t.mint('oslone games add <exe>')}`,
         ],
       }),
     );
@@ -138,7 +138,7 @@ export function renderGamesList(paths: AppPaths, config: Config, library: Librar
 
   lines.push('');
   lines.push(
-    `  ${t.muted('Launch:')} ${t.mint('openlauncher play <game>')}  ${t.faint('·')}  ${t.muted('Details:')} ${t.mint('openlauncher games --help')}`,
+    `  ${t.muted('Launch:')} ${t.mint('oslone play <game>')}  ${t.faint('·')}  ${t.muted('Details:')} ${t.mint('oslone games --help')}`,
   );
   return lines.join('\n');
 }
@@ -174,8 +174,8 @@ export function renderProtonList(
         lines: [
           t.soft('No GE-Proton runtimes installed yet.'),
           '',
-          `${t.mint('openlauncher proton install latest')}  ${t.muted('download the newest release')}`,
-          `${t.mint('openlauncher proton available')}         ${t.muted('browse builds on GitHub')}`,
+          `${t.mint('oslone proton install latest')}  ${t.muted('download the newest release')}`,
+          `${t.mint('oslone proton available')}         ${t.muted('browse builds on GitHub')}`,
         ],
       }),
     );
@@ -212,7 +212,7 @@ export function renderProtonList(
 
   lines.push('');
   lines.push(
-    `  ${t.muted('Install:')} ${t.mint('openlauncher proton install <version>')}  ${t.faint('·')}  ${t.muted('Remove:')} ${t.mint('openlauncher proton remove <version>')}`,
+    `  ${t.muted('Install:')} ${t.mint('oslone proton install <version>')}  ${t.faint('·')}  ${t.muted('Remove:')} ${t.mint('oslone proton remove <version>')}`,
   );
   return lines.join('\n');
 }
@@ -265,7 +265,7 @@ export function renderAvailableReleases(
   }
 
   lines.push('');
-  lines.push(`  ${t.muted('Install a version:')} ${t.mint('openlauncher proton install <version>')}`);
+  lines.push(`  ${t.muted('Install a version:')} ${t.mint('oslone proton install <version>')}`);
   return lines.join('\n');
 }
 
@@ -295,7 +295,7 @@ export function renderPrefixList(allPrefixes: PrefixInfo[], width = contentWidth
           t.soft('Prefixes hold each game’s virtual Windows C: drive.'),
           `${t.muted('They are created automatically when you add a game.')}`,
           '',
-          `${t.mint('openlauncher prefix create <name>')}  ${t.muted('make one now')}`,
+          `${t.mint('oslone prefix create <name>')}  ${t.muted('make one now')}`,
         ],
       }),
     );
@@ -336,7 +336,7 @@ export function renderPrefixList(allPrefixes: PrefixInfo[], width = contentWidth
 
   lines.push('');
   lines.push(
-    `  ${t.muted('Bind:')} ${t.mint('openlauncher prefix bind <game> <prefix>')}  ${t.faint('·')}  ${t.muted('Remove:')} ${t.mint('openlauncher prefix remove <name>')}`,
+    `  ${t.muted('Bind:')} ${t.mint('oslone prefix bind <game> <prefix>')}  ${t.faint('·')}  ${t.muted('Remove:')} ${t.mint('oslone prefix remove <name>')}`,
   );
   return lines.join('\n');
 }
@@ -387,12 +387,12 @@ export function renderSettings(
     ),
     row('Config', t.faint(shortPath(paths.configFile))),
   ];
-  lines.push(...box({ width: boxWidth, title: 'OPENLAUNCHER', lines: boxLines }));
+  lines.push(...box({ width: boxWidth, title: 'OSLONE', lines: boxLines }));
   lines.push('');
-  lines.push(`  ${t.muted('Change folder:')} ${t.mint('openlauncher settings games-dir <path>')}`);
-  lines.push(`  ${t.muted('Reset folder:')}  ${t.mint('openlauncher settings reset-games-dir')}`);
-  lines.push(`  ${t.muted('Change accent:')} ${t.mint('openlauncher settings accent <#rrggbb>')}`);
-  lines.push(`  ${t.muted('Reset accent:')}  ${t.mint('openlauncher settings reset-accent')}`);
+  lines.push(`  ${t.muted('Change folder:')} ${t.mint('oslone settings games-dir <path>')}`);
+  lines.push(`  ${t.muted('Reset folder:')}  ${t.mint('oslone settings reset-games-dir')}`);
+  lines.push(`  ${t.muted('Change accent:')} ${t.mint('oslone settings accent <#rrggbb>')}`);
+  lines.push(`  ${t.muted('Reset accent:')}  ${t.mint('oslone settings reset-accent')}`);
   return lines.join('\n');
 }
 

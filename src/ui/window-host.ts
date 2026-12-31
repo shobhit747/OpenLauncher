@@ -7,8 +7,8 @@ import { LauncherError } from '../core/errors.js';
 import { APP_NAME, isSeaRuntime, type AppPaths } from '../core/paths.js';
 
 /** Key of the native GTK helper embedded in the single-file SEA binary. */
-export const WINDOW_HELPER_ASSET_KEY = 'openlauncher-window';
-const HELPER_NAME = 'openlauncher-window';
+export const WINDOW_HELPER_ASSET_KEY = 'oslone-window';
+const HELPER_NAME = 'oslone-window';
 
 export interface ChildCommand {
   command: string;
@@ -65,8 +65,8 @@ export function windowChildCommand(): ChildCommand {
   }
   const entry = process.argv[1];
   if (!entry) {
-    throw new LauncherError('Cannot locate the OpenLauncher entry point for window mode.', {
-      hint: 'Use the built ./openlauncher binary, or run with --tui.',
+    throw new LauncherError('Cannot locate the Oslone entry point for window mode.', {
+      hint: 'Use the built ./oslone binary, or run with --tui.',
     });
   }
   return { command: process.execPath, args: [...process.execArgv, entry, '--tui'] };
@@ -126,12 +126,12 @@ export function resolveWindowHelper(
   env: NodeJS.ProcessEnv = process.env,
   override?: string,
 ): string {
-  const explicit = override ?? env.OPENLAUNCHER_WINDOW_HELPER?.trim();
+  const explicit = override ?? env.OSLONE_WINDOW_HELPER?.trim();
   if (explicit) {
     const candidate = path.resolve(explicit);
     if (!fs.existsSync(candidate)) {
       throw new LauncherError(`Window host helper not found at ${candidate}.`, {
-        hint: 'Rebuild OpenLauncher with "npm run build", or run with --tui.',
+        hint: 'Rebuild Oslone with "npm run build", or run with --tui.',
       });
     }
     return candidate;
@@ -203,9 +203,9 @@ export function launchInWindow(
   }
 
   const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
-  env.OPENLAUNCHER_HOME = paths.root;
-  env.OPENLAUNCHER_WINDOW_HOST = '1';
-  env.OPENLAUNCHER_ACCENT = normalizeHex(options.accentColor ?? '') ?? '#fb7185';
+  env.OSLONE_HOME = paths.root;
+  env.OSLONE_WINDOW_HOST = '1';
+  env.OSLONE_ACCENT = normalizeHex(options.accentColor ?? '') ?? '#fb7185';
   if (options.color === false) env.NO_COLOR = '1';
   else delete env.NO_COLOR;
 

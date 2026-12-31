@@ -1,7 +1,7 @@
 # Games
 
 Drop standalone Windows game folders here, then run **Scan games folder** in the
-interactive Library (or `openlauncher games scan`). OpenLauncher only stores paths
+interactive Library (or `oslone games scan`). Oslone only stores paths
 to the `.exe` files — nothing is copied or moved.
 
 ```
@@ -14,7 +14,7 @@ This folder is the built-in default lookup location. You can point scanning at a
 different folder at any time with:
 
 ```sh
-openlauncher settings games-dir /path/to/your/games
+oslone settings games-dir /path/to/your/games
 ```
 
 or from **Settings → Change games folder** in the interactive interface. Resetting

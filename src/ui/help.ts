@@ -24,9 +24,9 @@ const OPTIONS_TAIL: Array<[string, string]> = [
 
 const SPECS: Record<string, HelpSpec> = {
   '': {
-    title: 'OpenLauncher',
-    summary: 'Standalone Windows game launcher for Linux, powered by Proton-GE.',
-    usage: ['openlauncher', 'openlauncher <command> [options]', 'openlauncher <command> --help'],
+    title: 'Oslone',
+    summary: 'The standalone launcher for Windows games on Linux.',
+    usage: ['oslone', 'oslone <command> [options]', 'oslone <command> --help'],
     sections: [
       {
         heading: 'Commands',
@@ -38,20 +38,20 @@ const SPECS: Record<string, HelpSpec> = {
           ['settings ...', 'Show settings, change the game lookup folder, or pick an accent'],
           ['doctor', 'Check the system for common blockers'],
           ['help [command]', 'Show help for a command or subcommand'],
-          ['version', 'Print the OpenLauncher version'],
+          ['version', 'Print the Oslone version'],
         ],
       },
       {
         heading: 'How it works',
         paragraphs: [
-          'OpenLauncher keeps everything in one portable folder: Games/ is the default lookup',
+          'Oslone keeps everything in one portable folder: Games/ is the default lookup',
           'folder, runtimes/proton/ holds downloaded GE-Proton builds, prefixes/ holds Windows',
           'prefixes, and data/ stores settings, the library, caches and logs.',
           '',
           'Run it with no arguments to open the interactive pure-black interface in its own',
           'native window when a graphical session is available, or inline in the terminal',
           'otherwise. Both are navigable by keyboard or mouse. Every screen is also a',
-          'script-friendly subcommand: see "openlauncher help <command>".',
+          'script-friendly subcommand: see "oslone help <command>".',
         ],
       },
       {
@@ -64,19 +64,19 @@ const SPECS: Record<string, HelpSpec> = {
       },
     ],
     examples: [
-      'openlauncher',
-      'openlauncher --tui',
-      'openlauncher proton install latest',
-      'openlauncher games add "~/Games/My Game/game.exe"',
-      'openlauncher play my-game -- --windowed',
-      'openlauncher games scan --add',
+      'oslone',
+      'oslone --tui',
+      'oslone proton install latest',
+      'oslone games add "~/Games/My Game/game.exe"',
+      'oslone play my-game -- --windowed',
+      'oslone games scan --add',
     ],
   },
 
   play: {
     title: 'play',
     summary: 'Launch a standalone game with the selected Proton-GE runtime and prefix.',
-    usage: ['openlauncher play [game] [options] [-- game args...]'],
+    usage: ['oslone play [game] [options] [-- game args...]'],
     sections: [
       {
         heading: 'Arguments',
@@ -98,16 +98,16 @@ const SPECS: Record<string, HelpSpec> = {
       },
     ],
     examples: [
-      'openlauncher play celeste',
-      'openlauncher play hollow-knight --proton GE-Proton11-20 -- --skip-intro',
-      'openlauncher play my-game --dry-run',
+      'oslone play celeste',
+      'oslone play hollow-knight --proton GE-Proton11-20 -- --skip-intro',
+      'oslone play my-game --dry-run',
     ],
   },
 
   games: {
     title: 'games',
     summary: 'Manage the standalone game library. Files stay where they are; only paths are stored.',
-    usage: ['openlauncher games', 'openlauncher games <subcommand> [options]'],
+    usage: ['oslone games', 'oslone games <subcommand> [options]'],
     sections: [
       {
         heading: 'Subcommands',
@@ -123,7 +123,7 @@ const SPECS: Record<string, HelpSpec> = {
       {
         heading: 'Notes',
         paragraphs: [
-          'With no subcommand in a terminal, "openlauncher games" opens the interactive Library.',
+          'With no subcommand in a terminal, "oslone games" opens the interactive Library.',
           'Each new game gets its own prefix named after the game id. Use "games edit --prefix"',
           'or "prefix bind" to share a prefix between games.',
           '',
@@ -135,16 +135,16 @@ const SPECS: Record<string, HelpSpec> = {
       },
     ],
     examples: [
-      'openlauncher games add "~/Projects/OpenLauncher/Games/Celeste/Celeste.exe"',
-      'openlauncher games scan',
-      'openlauncher games list --json',
+      'oslone games add "~/Projects/Oslone/Games/Celeste/Celeste.exe"',
+      'oslone games scan',
+      'oslone games list --json',
     ],
   },
 
   'games list': {
     title: 'games list',
     summary: 'List registered games with their runtime, prefix, and last played time.',
-    usage: ['openlauncher games list [--json]'],
+    usage: ['oslone games list [--json]'],
     sections: [
       {
         heading: 'Options',
@@ -154,13 +154,13 @@ const SPECS: Record<string, HelpSpec> = {
         ],
       },
     ],
-    examples: ['openlauncher games list', 'openlauncher games list --json'],
+    examples: ['oslone games list', 'oslone games list --json'],
   },
 
   'games add': {
     title: 'games add',
     summary: 'Register a standalone Windows executable. The file is never moved or modified.',
-    usage: ['openlauncher games add <exe> [options]'],
+    usage: ['oslone games add <exe> [options]'],
     sections: [
       {
         heading: 'Arguments',
@@ -186,16 +186,16 @@ const SPECS: Record<string, HelpSpec> = {
       },
     ],
     examples: [
-      'openlauncher games add "~/Games/Hollow Knight/hollow_knight.exe"',
-      'openlauncher games add ./setup/game.exe --name "My Game" --prefix shared-32',
-      'openlauncher games add ./game.exe --app-id 504230',
+      'oslone games add "~/Games/Hollow Knight/hollow_knight.exe"',
+      'oslone games add ./setup/game.exe --name "My Game" --prefix shared-32',
+      'oslone games add ./game.exe --app-id 504230',
     ],
   },
 
   'games scan': {
     title: 'games scan',
     summary: 'Find playable .exe files in the lookup folder. Installers and crash handlers are ignored.',
-    usage: ['openlauncher games scan [folder] [options]'],
+    usage: ['oslone games scan [folder] [options]'],
     sections: [
       {
         heading: 'Arguments',
@@ -218,13 +218,13 @@ const SPECS: Record<string, HelpSpec> = {
         ],
       },
     ],
-    examples: ['openlauncher games scan', 'openlauncher games scan --add', 'openlauncher games scan --json'],
+    examples: ['oslone games scan', 'oslone games scan --add', 'oslone games scan --json'],
   },
 
   'games edit': {
     title: 'games edit',
     summary: 'Change a registered game’s display name, runtime, prefix, saved arguments, or App ID.',
-    usage: ['openlauncher games edit <game> [options]'],
+    usage: ['oslone games edit <game> [options]'],
     sections: [
       {
         heading: 'Options',
@@ -246,17 +246,17 @@ const SPECS: Record<string, HelpSpec> = {
       },
     ],
     examples: [
-      'openlauncher games edit celeste --proton GE-Proton11-20',
-      'openlauncher games edit celeste --prefix celeste-shared',
-      'openlauncher games edit celeste --proton default',
-      'openlauncher games edit celeste --app-id 504230',
+      'oslone games edit celeste --proton GE-Proton11-20',
+      'oslone games edit celeste --prefix celeste-shared',
+      'oslone games edit celeste --proton default',
+      'oslone games edit celeste --app-id 504230',
     ],
   },
 
   'games artwork': {
     title: 'games artwork',
     summary: 'Download banner and poster art for a game and cache it as ASCII HTML.',
-    usage: ['openlauncher games artwork <game> [--refresh] [--json]'],
+    usage: ['oslone games artwork <game> [--refresh] [--json]'],
     sections: [
       {
         heading: 'Arguments',
@@ -283,15 +283,15 @@ const SPECS: Record<string, HelpSpec> = {
       },
     ],
     examples: [
-      'openlauncher games artwork celeste',
-      'openlauncher games artwork celeste --refresh',
+      'oslone games artwork celeste',
+      'oslone games artwork celeste --refresh',
     ],
   },
 
   'games remove': {
     title: 'games remove',
-    summary: 'Unregister a game from OpenLauncher. Its files, saves, and prefix are left untouched.',
-    usage: ['openlauncher games remove <game> [--force]'],
+    summary: 'Unregister a game from Oslone. Its files, saves, and prefix are left untouched.',
+    usage: ['oslone games remove <game> [--force]'],
     sections: [
       {
         heading: 'Options',
@@ -301,13 +301,13 @@ const SPECS: Record<string, HelpSpec> = {
         ],
       },
     ],
-    examples: ['openlauncher games remove celeste'],
+    examples: ['oslone games remove celeste'],
   },
 
   proton: {
     title: 'proton',
     summary: 'Download and manage GE-Proton builds from the official GitHub releases feed.',
-    usage: ['openlauncher proton', 'openlauncher proton <subcommand> [options]'],
+    usage: ['oslone proton', 'oslone proton <subcommand> [options]'],
     sections: [
       {
         heading: 'Subcommands',
@@ -322,7 +322,7 @@ const SPECS: Record<string, HelpSpec> = {
       {
         heading: 'Notes',
         paragraphs: [
-          'In a terminal, "openlauncher proton" opens the interactive Proton manager. Downloads',
+          'In a terminal, "oslone proton" opens the interactive Proton manager. Downloads',
           'are checked against the release SHA-512 file when one is published. The release list',
           'is cached for 10 minutes in data/cache/proton-releases.json.',
           '',
@@ -330,13 +330,13 @@ const SPECS: Record<string, HelpSpec> = {
         ],
       },
     ],
-    examples: ['openlauncher proton install latest', 'openlauncher proton install 11-20', 'openlauncher proton default GE-Proton11-20'],
+    examples: ['oslone proton install latest', 'oslone proton install 11-20', 'oslone proton default GE-Proton11-20'],
   },
 
   'proton list': {
     title: 'proton list',
     summary: 'List installed GE-Proton runtimes in newest-first order.',
-    usage: ['openlauncher proton list [--json]'],
+    usage: ['oslone proton list [--json]'],
     sections: [
       {
         heading: 'Options',
@@ -348,7 +348,7 @@ const SPECS: Record<string, HelpSpec> = {
   'proton available': {
     title: 'proton available',
     summary: 'List GE-Proton releases available from GitHub, marking installed and latest builds.',
-    usage: ['openlauncher proton available [--refresh] [--json]'],
+    usage: ['oslone proton available [--refresh] [--json]'],
     sections: [
       {
         heading: 'Options',
@@ -364,7 +364,7 @@ const SPECS: Record<string, HelpSpec> = {
   'proton install': {
     title: 'proton install',
     summary: 'Download a GE-Proton build, verify its checksum, unpack it, and select a default.',
-    usage: ['openlauncher proton install [version]'],
+    usage: ['oslone proton install [version]'],
     sections: [
       {
         heading: 'Arguments',
@@ -381,21 +381,21 @@ const SPECS: Record<string, HelpSpec> = {
         ],
       },
     ],
-    examples: ['openlauncher proton install latest', 'openlauncher proton install 11-20'],
+    examples: ['oslone proton install latest', 'oslone proton install 11-20'],
   },
 
   'proton default': {
     title: 'proton default',
     summary: 'Set the runtime that games use when they have no pinned Proton version.',
-    usage: ['openlauncher proton default <version>'],
+    usage: ['oslone proton default <version>'],
     sections: [{ heading: 'Arguments', rows: [['version', 'An installed runtime tag or unique suffix']] }],
-    examples: ['openlauncher proton default GE-Proton11-20'],
+    examples: ['oslone proton default GE-Proton11-20'],
   },
 
   'proton remove': {
     title: 'proton remove',
     summary: 'Remove an installed GE-Proton runtime from runtimes/proton/.',
-    usage: ['openlauncher proton remove <version> [--force]'],
+    usage: ['oslone proton remove <version> [--force]'],
     sections: [
       {
         heading: 'Arguments',
@@ -414,7 +414,7 @@ const SPECS: Record<string, HelpSpec> = {
   prefix: {
     title: 'prefix',
     summary: 'Manage Proton prefixes. A prefix contains the virtual Windows C: drive for a game.',
-    usage: ['openlauncher prefix', 'openlauncher prefix <subcommand> [options]'],
+    usage: ['oslone prefix', 'oslone prefix <subcommand> [options]'],
     sections: [
       {
         heading: 'Subcommands',
@@ -430,25 +430,25 @@ const SPECS: Record<string, HelpSpec> = {
         heading: 'Notes',
         paragraphs: [
           'Prefixes live at prefixes/<name>/ and are passed to Proton as STEAM_COMPAT_DATA_PATH.',
-          'Only one game can use a prefix at a time; OpenLauncher locks busy prefixes while a',
+          'Only one game can use a prefix at a time; Oslone locks busy prefixes while a',
           'game is running and cleans up stale locks automatically.',
         ],
       },
     ],
-    examples: ['openlauncher prefix list', 'openlauncher prefix create shared-32', 'openlauncher prefix bind celeste shared-32'],
+    examples: ['oslone prefix list', 'oslone prefix create shared-32', 'oslone prefix bind celeste shared-32'],
   },
 
   'prefix list': {
     title: 'prefix list',
     summary: 'Show all prefixes with their initialization state, size, and bound game count.',
-    usage: ['openlauncher prefix list [--json]'],
+    usage: ['oslone prefix list [--json]'],
     sections: [{ heading: 'Options', rows: [['--json', 'Print prefix metadata as JSON'], ...OPTIONS_TAIL] }],
   },
 
   'prefix create': {
     title: 'prefix create',
     summary: 'Create a new empty prefix directory under prefixes/.',
-    usage: ['openlauncher prefix create <name>'],
+    usage: ['oslone prefix create <name>'],
     sections: [
       {
         heading: 'Arguments',
@@ -460,7 +460,7 @@ const SPECS: Record<string, HelpSpec> = {
   'prefix bind': {
     title: 'prefix bind',
     summary: 'Bind a game to a prefix, creating the prefix if it does not exist yet.',
-    usage: ['openlauncher prefix bind <game> <prefix>'],
+    usage: ['oslone prefix bind <game> <prefix>'],
     sections: [
       {
         heading: 'Arguments',
@@ -470,13 +470,13 @@ const SPECS: Record<string, HelpSpec> = {
         ],
       },
     ],
-    examples: ['openlauncher prefix bind celeste celeste-shared'],
+    examples: ['oslone prefix bind celeste celeste-shared'],
   },
 
   'prefix reset': {
     title: 'prefix reset',
     summary: 'Wipe a prefix’s contents while keeping the prefix itself and every game binding.',
-    usage: ['openlauncher prefix reset <name> [--force]'],
+    usage: ['oslone prefix reset <name> [--force]'],
     sections: [
       {
         heading: 'Options',
@@ -492,7 +492,7 @@ const SPECS: Record<string, HelpSpec> = {
   'prefix remove': {
     title: 'prefix remove',
     summary: 'Delete a prefix directory. Fails if games are bound to it unless --force is given.',
-    usage: ['openlauncher prefix remove <name> [--force]'],
+    usage: ['oslone prefix remove <name> [--force]'],
     sections: [
       {
         heading: 'Options',
@@ -508,11 +508,11 @@ const SPECS: Record<string, HelpSpec> = {
     title: 'settings',
     summary: 'Show launcher settings, change the game lookup folder, or pick an accent colour.',
     usage: [
-      'openlauncher settings [show]',
-      'openlauncher settings games-dir <path>',
-      'openlauncher settings reset-games-dir',
-      'openlauncher settings accent <#rrggbb>',
-      'openlauncher settings reset-accent',
+      'oslone settings [show]',
+      'oslone settings games-dir <path>',
+      'oslone settings reset-games-dir',
+      'oslone settings accent <#rrggbb>',
+      'oslone settings reset-accent',
     ],
     sections: [
       {
@@ -540,36 +540,36 @@ const SPECS: Record<string, HelpSpec> = {
       },
     ],
     examples: [
-      'openlauncher settings games-dir /mnt/games',
-      'openlauncher settings accent "#ff8c42"',
-      'openlauncher settings show --json',
+      'oslone settings games-dir /mnt/games',
+      'oslone settings accent "#ff8c42"',
+      'oslone settings show --json',
     ],
   },
 
   'settings show': {
     title: 'settings show',
     summary: 'Print the launcher root, lookup folder, default runtime, and library summary.',
-    usage: ['openlauncher settings show [--json]'],
+    usage: ['oslone settings show [--json]'],
     sections: [{ heading: 'Options', rows: [['--json', 'Print settings and paths as JSON'], ...OPTIONS_TAIL] }],
   },
 
   'settings games-dir': {
     title: 'settings games-dir',
     summary: 'Change the folder scanned by "games scan" and shown throughout the launcher.',
-    usage: ['openlauncher settings games-dir <path>'],
+    usage: ['oslone settings games-dir <path>'],
     sections: [
       {
         heading: 'Arguments',
         rows: [['path', 'Directory to use. Created if missing; ~ is expanded.']],
       },
     ],
-    examples: ['openlauncher settings games-dir /mnt/games', 'openlauncher settings games-dir "~/Games"'],
+    examples: ['oslone settings games-dir /mnt/games', 'oslone settings games-dir "~/Games"'],
   },
 
   'settings reset-games-dir': {
     title: 'settings reset-games-dir',
     summary: 'Point the game lookup folder back to the built-in <root>/Games directory.',
-    usage: ['openlauncher settings reset-games-dir'],
+    usage: ['oslone settings reset-games-dir'],
     sections: [
       {
         heading: 'Notes',
@@ -581,7 +581,7 @@ const SPECS: Record<string, HelpSpec> = {
   'settings accent': {
     title: 'settings accent',
     summary: 'Set a custom accent colour that changes the accent and pale text family.',
-    usage: ['openlauncher settings accent <hex>'],
+    usage: ['oslone settings accent <hex>'],
     sections: [
       {
         heading: 'Arguments',
@@ -596,13 +596,13 @@ const SPECS: Record<string, HelpSpec> = {
         ],
       },
     ],
-    examples: ['openlauncher settings accent "#ff8c42"', 'openlauncher settings accent f84'],
+    examples: ['oslone settings accent "#ff8c42"', 'oslone settings accent f84'],
   },
 
   'settings reset-accent': {
     title: 'settings reset-accent',
     summary: 'Restore the built-in rose accent and warm-neutral text palette.',
-    usage: ['openlauncher settings reset-accent'],
+    usage: ['oslone settings reset-accent'],
     sections: [
       {
         heading: 'Notes',
@@ -614,22 +614,22 @@ const SPECS: Record<string, HelpSpec> = {
   doctor: {
     title: 'doctor',
     summary: 'Run local, read-only checks for common blockers: tools, GPU node, folders, and runtimes.',
-    usage: ['openlauncher doctor [--json]'],
+    usage: ['oslone doctor [--json]'],
     sections: [{ heading: 'Options', rows: [['--json', 'Print check results as JSON'], ...OPTIONS_TAIL] }],
   },
 
   help: {
     title: 'help',
     summary: 'Show the main help page or detailed help for a command.',
-    usage: ['openlauncher help [command ...]'],
-    examples: ['openlauncher help play', 'openlauncher help games add', 'openlauncher help proton install'],
+    usage: ['oslone help [command ...]'],
+    examples: ['oslone help play', 'oslone help games add', 'oslone help proton install'],
   },
 
   version: {
     title: 'version',
-    summary: 'Print the OpenLauncher version.',
-    usage: ['openlauncher version [--json]'],
-    sections: [{ heading: 'Options', rows: [['--json', 'Print {"name":"OpenLauncher","version":"…"}'], ...OPTIONS_TAIL] }],
+    summary: 'Print the Oslone version.',
+    usage: ['oslone version [--json]'],
+    sections: [{ heading: 'Options', rows: [['--json', 'Print {"name":"Oslone","version":"…"}'], ...OPTIONS_TAIL] }],
   },
 };
 
@@ -714,7 +714,7 @@ export function renderHelp(topic = ''): string | null {
     lines.push(t.muted(spec.summary));
     lines.push(t.border('─'.repeat(width)));
   } else {
-    lines.push(`${t.mint('◆')} ${t.boldText('OPENLAUNCHER')} ${t.faint('·')} ${t.boldMint(spec.title)}`);
+    lines.push(`${t.mint('◆')} ${t.boldText('OSLONE')} ${t.faint('·')} ${t.boldMint(spec.title)}`);
     lines.push(t.soft(spec.summary));
     lines.push(t.border('─'.repeat(width)));
   }
@@ -758,5 +758,5 @@ export function renderHelp(topic = ''): string | null {
 }
 
 export function helpFooter(): string {
-  return `${t.faint('OpenLauncher')} ${t.faint(`v${APP_VERSION}`)} ${t.faint('·')} ${t.faint('standalone Windows games on Linux')}`;
+  return `${t.faint('Oslone')} ${t.faint(`v${APP_VERSION}`)} ${t.faint('·')} ${t.faint('standalone Windows games on Linux')}`;
 }

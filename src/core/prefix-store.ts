@@ -5,7 +5,7 @@ import { LauncherError } from './errors.js';
 import type { AppPaths } from './paths.js';
 import { isFile, nowIso, writeJsonAtomic } from './util.js';
 
-export const PREFIX_META_FILE = '.openlauncher.json';
+export const PREFIX_META_FILE = '.oslone.json';
 
 export interface PrefixMeta {
   name: string;

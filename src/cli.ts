@@ -174,8 +174,8 @@ function extractUiFlags(argv: string[]): UiFlags {
 function resolveUiMode(flags: UiFlags, env: NodeJS.ProcessEnv): { mode: UiMode; explicit: boolean } {
   if (flags.tui) return { mode: 'tui', explicit: true };
   if (flags.window) return { mode: 'window', explicit: true };
-  if (envEnabled(env.OPENLAUNCHER_TUI)) return { mode: 'tui', explicit: false };
-  if (envEnabled(env.OPENLAUNCHER_WINDOW)) return { mode: 'window', explicit: false };
+  if (envEnabled(env.OSLONE_TUI)) return { mode: 'tui', explicit: false };
+  if (envEnabled(env.OSLONE_WINDOW)) return { mode: 'window', explicit: false };
   return { mode: 'auto', explicit: false };
 }
 
@@ -212,7 +212,7 @@ function showHelp(topic: string): number {
   if (text === null) {
     const label = normalizeHelpKey(topic);
     throw new LauncherError(`Unknown help topic "${topic}".`, {
-      hint: label && label !== topic ? `Run "openlauncher help ${topic}" or "openlauncher --help".` : 'Run "openlauncher --help" to see all commands.',
+      hint: label && label !== topic ? `Run "oslone help ${topic}" or "oslone --help".` : 'Run "oslone --help" to see all commands.',
     });
   }
   write(text);
@@ -223,7 +223,7 @@ function showHelp(topic: string): number {
 function requireNoPositionals(positionals: string[], command: string): void {
   if (positionals.length > 0) {
     throw new LauncherError(`Unexpected argument "${positionals[0]}".`, {
-      hint: `Run "openlauncher ${command} --help" to see usage.`,
+      hint: `Run "oslone ${command} --help" to see usage.`,
     });
   }
 }
@@ -231,11 +231,11 @@ function requireNoPositionals(positionals: string[], command: string): void {
 function singlePositional(positionals: string[], what: string, command: string): string {
   const value = positionals[0];
   if (!value) {
-    throw new LauncherError(`Missing ${what}.`, { hint: `Run "openlauncher ${command} --help" to see usage.` });
+    throw new LauncherError(`Missing ${what}.`, { hint: `Run "oslone ${command} --help" to see usage.` });
   }
   if (positionals.length > 1) {
     throw new LauncherError(`Unexpected argument "${positionals[1]}".`, {
-      hint: `Run "openlauncher ${command} --help" to see usage.`,
+      hint: `Run "oslone ${command} --help" to see usage.`,
     });
   }
   return value;
@@ -256,13 +256,13 @@ async function cmdPlay(paths: AppPaths, tokens: string[]): Promise<number> {
   const gameQuery = parsed.positionals[0];
   if (parsed.positionals.length > 1) {
     throw new LauncherError(`Unexpected argument "${parsed.positionals[1]}".`, {
-      hint: 'Pass game arguments after "--", for example: openlauncher play my-game -- --windowed',
+      hint: 'Pass game arguments after "--", for example: oslone play my-game -- --windowed',
     });
   }
   if (!gameQuery) {
     if (isInteractive()) return runInteractive(paths, { startRoute: 'play' });
     throw new LauncherError('No game specified.', {
-      hint: 'Usage: openlauncher play <game> [-- game args...] · run "openlauncher games list" to see your games.',
+      hint: 'Usage: oslone play <game> [-- game args...] · run "oslone games list" to see your games.',
     });
   }
 
@@ -347,7 +347,7 @@ function cmdGamesAdd(paths: AppPaths, tokens: string[]): number {
     `${t.muted('prefix')}    ${t.soft(game.prefix)}${added.prefixCreated ? t.faint('  (created)') : t.faint('  (existing)')}`,
     `${t.muted('runtime')}   ${game.proton ? t.soft(game.proton) : t.faint('launcher default')}`,
     `${t.muted('app id')}    ${game.appId ? t.soft(game.appId) : t.faint('not set')}`,
-    `${t.muted('launch')}    ${t.mint(`openlauncher play ${game.id}`)}`,
+    `${t.muted('launch')}    ${t.mint(`oslone play ${game.id}`)}`,
   ]);
   const appIdFile = readSteamAppIdFile(game.exe);
   if (appIdFile.status === 'invalid') {
@@ -385,7 +385,7 @@ async function cmdGamesScan(paths: AppPaths, tokens: string[]): Promise<number> 
   if (parsed.help) return showHelp('games scan');
   if (parsed.positionals.length > 1) {
     throw new LauncherError(`Unexpected argument "${parsed.positionals[1]}".`, {
-      hint: 'Usage: openlauncher games scan [folder] [--add] [--json]',
+      hint: 'Usage: oslone games scan [folder] [--add] [--json]',
     });
   }
   const config = loadConfig(paths);
@@ -412,7 +412,7 @@ async function cmdGamesScan(paths: AppPaths, tokens: string[]): Promise<number> 
       ...added.map((game) => `${t.mint('◆')} ${t.boldSoft(game.name)}  ${t.faint('·')}  ${t.muted(game.id)}  ${t.faint('·')}  ${t.soft(`prefix ${game.prefix}`)}`),
       ...(skipped.length > 0 ? ['', ...skipped.map((line) => t.yellow(`! ${line}`))] : []),
       '',
-      `${t.muted('Play with')} ${t.mint(`openlauncher play ${added[0]!.id}`)}`,
+      `${t.muted('Play with')} ${t.mint(`oslone play ${added[0]!.id}`)}`,
     ]);
     return 0;
   }
@@ -467,7 +467,7 @@ async function cmdGamesScan(paths: AppPaths, tokens: string[]): Promise<number> 
     ...added.map((game) => `${t.mint('◆')} ${t.boldSoft(game.name)}  ${t.faint('·')}  ${t.muted(game.id)}  ${t.faint('·')}  ${t.soft(`prefix ${game.prefix}`)}`),
     ...(skipped.length > 0 ? ['', ...skipped.map((line) => t.yellow(`! ${line}`))] : []),
     '',
-    `${t.muted('Play with')} ${t.mint(`openlauncher play ${added[0]!.id}`)}`,
+    `${t.muted('Play with')} ${t.mint(`oslone play ${added[0]!.id}`)}`,
   ]);
   return 0;
 }
@@ -488,7 +488,7 @@ function cmdGamesEdit(paths: AppPaths, tokens: string[]): number {
     hasFlag(parsed, 'app-id');
   if (!touches) {
     throw new LauncherError('Nothing to change.', {
-      hint: 'Pass at least one of --name, --proton, --prefix, --args, or --app-id. Run "openlauncher games edit --help".',
+      hint: 'Pass at least one of --name, --proton, --prefix, --args, or --app-id. Run "oslone games edit --help".',
     });
   }
 
@@ -568,7 +568,7 @@ async function cmdGamesArtwork(paths: AppPaths, tokens: string[]): Promise<numbe
         ? `No usable App ID for "${game.name}": ${resolution.warning}`
         : `No App ID is set for "${game.name}".`,
       {
-        hint: 'Add a numeric steam_appid.txt beside the executable, or save one with "openlauncher games edit <game> --app-id <id>".',
+        hint: 'Add a numeric steam_appid.txt beside the executable, or save one with "oslone games edit <game> --app-id <id>".',
       },
     );
   }
@@ -610,7 +610,7 @@ async function cmdGames(paths: AppPaths, tokens: string[]): Promise<number> {
   if (tokens[0] === '--help' || tokens[0] === '-h') return showHelp('games');
   const first = tokens[0]!;
   if (first.startsWith('-')) {
-    throw new LauncherError(`Unknown option ${first} for "games".`, { hint: 'Run "openlauncher games --help".' });
+    throw new LauncherError(`Unknown option ${first} for "games".`, { hint: 'Run "oslone games --help".' });
   }
   const sub = SUBCOMMAND_ALIASES[first] ?? first;
   const rest = tokens.slice(1);
@@ -621,7 +621,7 @@ async function cmdGames(paths: AppPaths, tokens: string[]): Promise<number> {
   if (sub === 'remove') return cmdGamesRemove(paths, rest);
   if (sub === 'artwork') return cmdGamesArtwork(paths, rest);
   throw new LauncherError(`Unknown games subcommand "${first}".`, {
-    hint: 'Available: list, add, scan, edit, remove, artwork. Run "openlauncher games --help".',
+    hint: 'Available: list, add, scan, edit, remove, artwork. Run "oslone games --help".',
   });
 }
 
@@ -662,7 +662,7 @@ async function cmdProtonInstall(paths: AppPaths, tokens: string[]): Promise<numb
   if (parsed.help) return showHelp('proton install');
   if (parsed.positionals.length > 1) {
     throw new LauncherError(`Unexpected argument "${parsed.positionals[1]}".`, {
-      hint: 'Usage: openlauncher proton install [version]',
+      hint: 'Usage: oslone proton install [version]',
     });
   }
   const query = parsed.positionals[0];
@@ -670,12 +670,12 @@ async function cmdProtonInstall(paths: AppPaths, tokens: string[]): Promise<numb
   const release = resolveRelease(feed.releases, query);
   if (!release.asset) {
     throw new LauncherError(`${release.tag} does not offer a build for this architecture.`, {
-      hint: 'Run "openlauncher proton available" to see versions with assets for your system.',
+      hint: 'Run "oslone proton available" to see versions with assets for your system.',
     });
   }
   if (isProtonInstalled(paths, release.tag)) {
     throw new LauncherError(`Proton runtime "${release.tag}" is already installed.`, {
-      hint: `Set it as default with "openlauncher proton default ${release.tag}", or remove it first.`,
+      hint: `Set it as default with "oslone proton default ${release.tag}", or remove it first.`,
     });
   }
 
@@ -696,7 +696,7 @@ async function cmdProtonInstall(paths: AppPaths, tokens: string[]): Promise<numb
     `${t.muted('checksum')}  ${installed.checksumVerified ? t.green('SHA-512 verified') : t.yellow('not published for this build')}`,
     `${t.muted('default')}   ${installed.defaultChanged ? t.mint('set as default runtime') : t.soft(config.defaultProton ?? 'not set')}`,
     '',
-    `${t.muted('Launch a game')} ${t.mint('openlauncher play <game>')}  ${t.faint('·')}  ${t.muted('or open')} ${t.mint('openlauncher')}`,
+    `${t.muted('Launch a game')} ${t.mint('oslone play <game>')}  ${t.faint('·')}  ${t.muted('or open')} ${t.mint('oslone')}`,
   ]);
   return 0;
 }
@@ -751,7 +751,7 @@ async function cmdProton(paths: AppPaths, tokens: string[]): Promise<number> {
   if (tokens[0] === '--help' || tokens[0] === '-h') return showHelp('proton');
   const first = tokens[0]!;
   if (first.startsWith('-')) {
-    throw new LauncherError(`Unknown option ${first} for "proton".`, { hint: 'Run "openlauncher proton --help".' });
+    throw new LauncherError(`Unknown option ${first} for "proton".`, { hint: 'Run "oslone proton --help".' });
   }
   const sub = SUBCOMMAND_ALIASES[first] ?? first;
   const rest = tokens.slice(1);
@@ -761,7 +761,7 @@ async function cmdProton(paths: AppPaths, tokens: string[]): Promise<number> {
   if (sub === 'default') return cmdProtonDefault(paths, rest);
   if (sub === 'remove') return cmdProtonRemove(paths, rest);
   throw new LauncherError(`Unknown proton subcommand "${first}".`, {
-    hint: 'Available: list, available, install, default, remove. Run "openlauncher proton --help".',
+    hint: 'Available: list, available, install, default, remove. Run "oslone proton --help".',
   });
 }
 
@@ -790,7 +790,7 @@ function cmdPrefixCreate(paths: AppPaths, tokens: string[]): number {
   const info = createPrefix(paths, name);
   printSuccess(`Created prefix "${info.name}"`, [
     `${t.muted('location')}  ${t.soft(shortPath(info.dir))}`,
-    `${t.muted('bind')}      ${t.mint(`openlauncher prefix bind <game> ${info.name}`)}`,
+    `${t.muted('bind')}      ${t.mint(`oslone prefix bind <game> ${info.name}`)}`,
   ]);
   return 0;
 }
@@ -800,12 +800,12 @@ function cmdPrefixBind(paths: AppPaths, tokens: string[]): number {
   if (parsed.help) return showHelp('prefix bind');
   if (parsed.positionals.length < 2) {
     throw new LauncherError('Both a game and a prefix name are required.', {
-      hint: 'Usage: openlauncher prefix bind <game> <prefix>',
+      hint: 'Usage: oslone prefix bind <game> <prefix>',
     });
   }
   if (parsed.positionals.length > 2) {
     throw new LauncherError(`Unexpected argument "${parsed.positionals[2]}".`, {
-      hint: 'Quote prefix names that contain spaces: openlauncher prefix bind <game> "My Prefix"',
+      hint: 'Quote prefix names that contain spaces: oslone prefix bind <game> "My Prefix"',
     });
   }
   const [gameQuery, rawPrefix] = parsed.positionals as [string, string];
@@ -878,7 +878,7 @@ async function cmdPrefix(paths: AppPaths, tokens: string[]): Promise<number> {
   if (tokens[0] === '--help' || tokens[0] === '-h') return showHelp('prefix');
   const first = tokens[0]!;
   if (first.startsWith('-')) {
-    throw new LauncherError(`Unknown option ${first} for "prefix".`, { hint: 'Run "openlauncher prefix --help".' });
+    throw new LauncherError(`Unknown option ${first} for "prefix".`, { hint: 'Run "oslone prefix --help".' });
   }
   const sub = SUBCOMMAND_ALIASES[first] ?? first;
   const rest = tokens.slice(1);
@@ -888,7 +888,7 @@ async function cmdPrefix(paths: AppPaths, tokens: string[]): Promise<number> {
   if (sub === 'reset') return cmdPrefixReset(paths, rest);
   if (sub === 'remove') return cmdPrefixRemove(paths, rest);
   throw new LauncherError(`Unknown prefix subcommand "${first}".`, {
-    hint: 'Available: list, create, bind, reset, remove. Run "openlauncher prefix --help".',
+    hint: 'Available: list, create, bind, reset, remove. Run "oslone prefix --help".',
   });
 }
 
@@ -947,7 +947,7 @@ function cmdSettingsSetGamesDir(paths: AppPaths, tokens: string[]): number {
     `${t.muted('previous')}  ${t.faint(shortPath(result.previous))}`,
     `${t.muted('now')}       ${t.soft(result.config.gamesDir)}${result.created ? t.faint('  (created)') : ''}`,
     '',
-    `${t.muted('Scan it with')} ${t.mint('openlauncher games scan')}`,
+    `${t.muted('Scan it with')} ${t.mint('oslone games scan')}`,
   ]);
   return 0;
 }
@@ -1025,7 +1025,7 @@ async function cmdSettings(paths: AppPaths, tokens: string[]): Promise<number> {
     return cmdSettingsShow(paths, tokens);
   }
   throw new LauncherError(`Unknown settings subcommand "${first}".`, {
-    hint: 'Available: show, games-dir <path>, reset-games-dir, accent <hex>, reset-accent. Run "openlauncher settings --help".',
+    hint: 'Available: show, games-dir <path>, reset-games-dir, accent <hex>, reset-accent. Run "oslone settings --help".',
   });
 }
 
@@ -1076,23 +1076,23 @@ async function runLauncherEntry(paths: AppPaths, ui: UiContext): Promise<number>
     if (result.started) return 0;
 
     if (ui.mode === 'window') {
-      throw new LauncherError(`Could not open the OpenLauncher window: ${result.reason}`, {
+      throw new LauncherError(`Could not open the Oslone window: ${result.reason}`, {
         hint:
           result.detail ??
           (isInteractive()
-            ? 'Run "openlauncher --tui" to use the terminal interface instead.'
-            : 'Run "openlauncher --tui" from a terminal, or check that GTK 3 is installed.'),
+            ? 'Run "oslone --tui" to use the terminal interface instead.'
+            : 'Run "oslone --tui" from a terminal, or check that GTK 3 is installed.'),
       });
     }
 
-    if (process.env.OPENLAUNCHER_DEBUG) {
+    if (process.env.OSLONE_DEBUG) {
       process.stderr.write(
-        `[openlauncher] window host unavailable (${result.reason}); falling back to the terminal interface.\n`,
+        `[oslone] window host unavailable (${result.reason}); falling back to the terminal interface.\n`,
       );
     }
     if (!isInteractive()) {
-      throw new LauncherError(`Could not open the OpenLauncher window: ${result.reason}`, {
-        hint: result.detail ?? 'Run "openlauncher --tui" from a terminal to use the inline interface.',
+      throw new LauncherError(`Could not open the Oslone window: ${result.reason}`, {
+        hint: result.detail ?? 'Run "oslone --tui" from a terminal to use the inline interface.',
       });
     }
   }
@@ -1117,11 +1117,11 @@ async function dispatch(argv: string[], ui: UiContext): Promise<number> {
   }
   if (ui.explicit) {
     throw new LauncherError('Options --window and --tui can only be used when starting the interactive launcher.', {
-      hint: 'Run "openlauncher" with no command, or "openlauncher --help".',
+      hint: 'Run "oslone" with no command, or "oslone --help".',
     });
   }
   if (first.startsWith('-')) {
-    throw new LauncherError(`Unknown option ${first}.`, { hint: 'Run "openlauncher --help" to see available commands.' });
+    throw new LauncherError(`Unknown option ${first}.`, { hint: 'Run "oslone --help" to see available commands.' });
   }
 
   const command = COMMAND_ALIASES[first] ?? first;
@@ -1143,7 +1143,7 @@ async function dispatch(argv: string[], ui: UiContext): Promise<number> {
   if (command === 'version') return cmdVersion(tokens);
 
   throw new LauncherError(`Unknown command "${first}".`, {
-    hint: 'Run "openlauncher --help" to see available commands, or just "openlauncher" for the interactive interface.',
+    hint: 'Run "oslone --help" to see available commands, or just "oslone" for the interactive interface.',
   });
 }
 

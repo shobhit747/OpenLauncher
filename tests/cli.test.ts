@@ -17,7 +17,7 @@ interface CliResult {
 }
 
 function makeRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'openlauncher-cli-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'oslone-cli-'));
 }
 
 function writeExe(file: string, content = 'MZ'): void {
@@ -56,7 +56,7 @@ function seedReleaseCache(root: string, releases: Array<{ tag: string; asset?: s
   fs.writeFileSync(cacheFile, JSON.stringify({ version: 1, fetchedAt: new Date().toISOString(), releases: entries }));
 }
 
-describe('OpenLauncher CLI', () => {
+describe('Oslone CLI', () => {
   let root: string;
 
   function run(
@@ -65,8 +65,8 @@ describe('OpenLauncher CLI', () => {
   ): CliResult {
     const env: NodeJS.ProcessEnv = {
       ...process.env,
-      OPENLAUNCHER_HOME: root,
-      OPENLAUNCHER_TUI: '1',
+      OSLONE_HOME: root,
+      OSLONE_TUI: '1',
       NO_COLOR: '1',
       GITHUB_TOKEN: '',
       GH_TOKEN: '',
@@ -104,23 +104,23 @@ describe('OpenLauncher CLI', () => {
     const bare = run([]);
     assert.equal(bare.status, 0);
     assert.match(bare.stdout, /USAGE/);
-    assert.match(bare.stdout, /OPENLAUNCHER/);
+    assert.match(bare.stdout, /OSLONE/);
 
     const help = run(['--help']);
     assert.equal(help.status, 0);
-    assert.match(help.stdout, /openlauncher games/);
+    assert.match(help.stdout, /oslone games/);
 
     const playHelp = run(['help', 'play']);
     assert.equal(playHelp.status, 0);
-    assert.match(playHelp.stdout, /openlauncher play \[game\]/);
+    assert.match(playHelp.stdout, /oslone play \[game\]/);
     assert.match(playHelp.stdout, /--dry-run/);
 
     const version = run(['version']);
     assert.equal(version.status, 0);
-    assert.match(version.stdout, /OpenLauncher 0\.1\.0/);
+    assert.match(version.stdout, /Oslone 0\.1\.0/);
 
     const versionJson = json<{ name: string; version: string }>(run(['version', '--json']));
-    assert.deepEqual(versionJson, { name: 'OpenLauncher', version: '0.1.0' });
+    assert.deepEqual(versionJson, { name: 'Oslone', version: '0.1.0' });
 
     const flagHelp = run(['--help', 'prefix']);
     assert.equal(flagHelp.status, 0);
@@ -129,7 +129,7 @@ describe('OpenLauncher CLI', () => {
     const unknown = run(['bogus']);
     assert.equal(unknown.status, 1);
     assert.match(unknown.stderr, /Unknown command "bogus"/);
-    assert.match(unknown.stderr, /openlauncher --help/);
+    assert.match(unknown.stderr, /oslone --help/);
     assert.equal(unknown.stdout, '');
 
     const unknownTopic = run(['help', 'nope']);
@@ -645,7 +645,7 @@ describe('OpenLauncher CLI', () => {
       `#!/bin/sh
 {
   printf 'ARGS=%s\n' "$*"
-  printf 'HOME=%s\n' "$OPENLAUNCHER_HOME"
+  printf 'HOME=%s\n' "$OSLONE_HOME"
   printf 'NO_COLOR=%s\n' "\${NO_COLOR-__unset__}"
 } > "${marker}"
 printf 'READY\n'
@@ -655,9 +655,9 @@ printf 'READY\n'
     fs.chmodSync(helper, 0o755);
 
     const windowEnv = {
-      OPENLAUNCHER_TUI: undefined,
-      OPENLAUNCHER_WINDOW_HELPER: helper,
-      OPENLAUNCHER_WINDOW: undefined,
+      OSLONE_TUI: undefined,
+      OSLONE_WINDOW_HELPER: helper,
+      OSLONE_WINDOW: undefined,
       NO_COLOR: undefined,
       DISPLAY: undefined,
       WAYLAND_DISPLAY: undefined,
@@ -668,8 +668,8 @@ printf 'READY\n'
     const forced = run(['--window'], { env: windowEnv });
     assert.equal(forced.status, 0, forced.text);
     let capture = fs.readFileSync(marker, 'utf8');
-    assert.match(capture, /ARGS=--title OpenLauncher -- .*--tui/m);
-    assert.match(capture, /^HOME=.*openlauncher-cli-/m);
+    assert.match(capture, /ARGS=--title Oslone -- .*--tui/m);
+    assert.match(capture, /^HOME=.*oslone-cli-/m);
     assert.match(capture, /^NO_COLOR=__unset__$/m);
     fs.rmSync(marker);
 
@@ -686,12 +686,12 @@ printf 'READY\n'
     // Auto mode opens the window when DISPLAY is set, even without a TTY.
     const autoWindow = run([], { env: { ...windowEnv, DISPLAY: ':0' } });
     assert.equal(autoWindow.status, 0, autoWindow.text);
-    assert.match(fs.readFileSync(marker, 'utf8'), /ARGS=--title OpenLauncher -- .*--tui/m);
+    assert.match(fs.readFileSync(marker, 'utf8'), /ARGS=--title Oslone -- .*--tui/m);
     fs.rmSync(marker);
 
-    // OPENLAUNCHER_TUI=1 and --tui keep the inline TUI; without a TTY that
+    // OSLONE_TUI=1 and --tui keep the inline TUI; without a TTY that
     // prints help and never invokes the window helper.
-    const envTui = run([], { env: { ...windowEnv, DISPLAY: ':0', OPENLAUNCHER_TUI: '1' } });
+    const envTui = run([], { env: { ...windowEnv, DISPLAY: ':0', OSLONE_TUI: '1' } });
     assert.equal(envTui.status, 0, envTui.text);
     assert.match(envTui.stdout, /USAGE/);
     assert.equal(fs.existsSync(marker), false);
@@ -701,10 +701,10 @@ printf 'READY\n'
     assert.match(forcedTui.stdout, /USAGE/);
     assert.equal(fs.existsSync(marker), false);
 
-    // OPENLAUNCHER_WINDOW=1 forces the window like --window.
-    const envWindow = run([], { env: { ...windowEnv, OPENLAUNCHER_WINDOW: '1' } });
+    // OSLONE_WINDOW=1 forces the window like --window.
+    const envWindow = run([], { env: { ...windowEnv, OSLONE_WINDOW: '1' } });
     assert.equal(envWindow.status, 0, envWindow.text);
-    assert.match(fs.readFileSync(marker, 'utf8'), /ARGS=--title OpenLauncher -- .*--tui/m);
+    assert.match(fs.readFileSync(marker, 'utf8'), /ARGS=--title Oslone -- .*--tui/m);
     fs.rmSync(marker);
 
     // Mode flags are only valid for the bare interactive launcher.
@@ -725,14 +725,14 @@ printf 'READY\n'
     const failing = path.join(root, 'failing-helper.sh');
     fs.writeFileSync(failing, '#!/bin/sh\necho "no display available" >&2\nexit 1\n', { mode: 0o755 });
     fs.chmodSync(failing, 0o755);
-    const failed = run(['--window'], { env: { ...windowEnv, OPENLAUNCHER_WINDOW_HELPER: failing } });
+    const failed = run(['--window'], { env: { ...windowEnv, OSLONE_WINDOW_HELPER: failing } });
     assert.equal(failed.status, 1);
-    assert.match(failed.stderr, /Could not open the OpenLauncher window: no display available/);
+    assert.match(failed.stderr, /Could not open the Oslone window: no display available/);
 
     // In auto mode without a TTY a failed window open is an error, not silent success.
-    const autoFailed = run([], { env: { ...windowEnv, DISPLAY: ':0', OPENLAUNCHER_WINDOW_HELPER: failing } });
+    const autoFailed = run([], { env: { ...windowEnv, DISPLAY: ':0', OSLONE_WINDOW_HELPER: failing } });
     assert.equal(autoFailed.status, 1);
-    assert.match(autoFailed.stderr, /Could not open the OpenLauncher window/);
+    assert.match(autoFailed.stderr, /Could not open the Oslone window/);
   });
 
 });

@@ -3,7 +3,7 @@
 
 Usage: render_ascii.py <image> <output.html> [--columns N] [--width-ratio N]
 
-This script is invoked with the interpreter from OpenLauncher's self-contained
+This script is invoked with the interpreter from Oslone's self-contained
 virtual environment, so it never relies on packages installed in system Python.
 """
 

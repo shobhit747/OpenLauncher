@@ -128,7 +128,7 @@ export async function homeScreen(
     {
       value: 'quit',
       label: 'QUIT',
-      hint: 'Leave OpenLauncher',
+      hint: 'Leave Oslone',
     },
   ];
 
@@ -274,7 +274,7 @@ export async function playPickerScreen(session: TerminalSession, paths: AppPaths
         'Register a standalone .exe to get started. From the home screen open Library,',
         'or run this from a shell:',
         '',
-        `${t.mint('openlauncher games add <path-to-exe>')}`,
+        `${t.mint('oslone games add <path-to-exe>')}`,
         '',
         `${t.muted('You can also drop games into the lookup folder and scan it.')}`,
       ],

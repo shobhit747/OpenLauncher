@@ -108,7 +108,7 @@ export function getGame(library: Library, id: string): Game | undefined {
 export function resolveGame(library: Library, query: string): Game {
   const q = query.trim();
   if (!q) {
-    throw new LauncherError('No game specified.', { hint: 'Run "openlauncher games list" to see your library.' });
+    throw new LauncherError('No game specified.', { hint: 'Run "oslone games list" to see your library.' });
   }
   const lower = q.toLowerCase();
 
@@ -135,8 +135,8 @@ export function resolveGame(library: Library, query: string): Game {
 
   throw new LauncherError(`No game matches "${q}".`, {
     hint: library.games.length
-      ? 'Run "openlauncher games list" to see registered games.'
-      : 'Add one with "openlauncher games add <path-to-exe>".',
+      ? 'Run "oslone games list" to see registered games.'
+      : 'Add one with "oslone games add <path-to-exe>".',
   });
 }
 
@@ -227,7 +227,7 @@ export function addGame(
   }
   if (path.extname(absolute).toLowerCase() !== '.exe') {
     throw new LauncherError('Only Windows .exe files can be registered.', {
-      hint: 'OpenLauncher is for standalone games with a .exe entry point.',
+      hint: 'Oslone is for standalone games with a .exe entry point.',
     });
   }
 
@@ -246,7 +246,7 @@ export function addGame(
   });
   if (existing) {
     throw new LauncherError(`That executable is already registered as "${existing.name}".`, {
-      hint: `Launch it with "openlauncher play ${existing.id}".`,
+      hint: `Launch it with "oslone play ${existing.id}".`,
     });
   }
 

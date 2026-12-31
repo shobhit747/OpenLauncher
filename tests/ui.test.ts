@@ -119,7 +119,7 @@ describe('theme and screen layout', () => {
       assert.equal(canvas.bodyHeight, 20);
 
       const chrome = {
-        paths: { root: '/tmp/openlauncher' },
+        paths: { root: '/tmp/oslone' },
         crumb: ['Home'],
         runtimeReady: true,
       } as Chrome;

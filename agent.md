@@ -1,15 +1,15 @@
-# Agent Guide for OpenLauncher
+# Agent Guide for Oslone
 
 ## Project overview
 
-OpenLauncher is a standalone TypeScript CLI/TUI launcher for Windows `.exe`
+Oslone is a standalone TypeScript CLI/TUI launcher for Windows `.exe`
 games on Linux using **Proton-GE**. It deliberately has **no external game
 client, library, or platform integration**. Everything lives in one portable folder:
 games lookup folder, Proton runtimes, Windows prefixes, config, caches, and logs.
 
 The interactive UI is a pure-black terminal interface with mouse support, plus an
 optional native GTK 3 desktop window that hosts the same TUI in a PTY. The build
-produces a self-contained `./openlauncher` executable via Node's SEA format.
+produces a self-contained `./oslone` executable via Node's SEA format.
 
 ## Commands
 
@@ -20,14 +20,14 @@ npm run dev -- <args>      # run from source with tsx
 npm run typecheck          # tsc --noEmit
 npm test                   # node --test via tsx
 npm run check              # typecheck + tests
-npm run build              # build GTK helper + SEA ./openlauncher
+npm run build              # build GTK helper + SEA ./oslone
 ```
 
 Build prerequisites: C compiler, `pkg-config`, GTK 3 / Cairo / Pango development
 headers. The window helper can also be tested directly:
 
 ```sh
-build/openlauncher-window --self-test
+build/oslone-window --self-test
 ```
 
 ## Important source layout
@@ -73,7 +73,7 @@ build/openlauncher-window --self-test
   The TUI child runs with `--tui`; the helper owns the window and PTY.
 - Color output must respect `NO_COLOR`, `--color`, and `--no-color`.
 - Interactive changes to the accent update `data/config.json` and should sync
-  the GTK header accent live via `OPENLAUNCHER_ACCENT` / `OSC 777;accent=`.
+  the GTK header accent live via `OSLONE_ACCENT` / `OSC 777;accent=`.
 - Swatch/colour UI should avoid printing raw hex codes where the design asks for
   visual-only swatches.
 - Artwork is optional and must never block launching. Only read
@@ -98,10 +98,10 @@ build/openlauncher-window --self-test
   behavior changes, especially config persistence, CLI output, palette/SGR,
   and window-host environment handling.
 - Native helper parser changes need `cc ... native/window.c` and
-  `build/openlauncher-window --self-test`; update the self-test for new escapes.
+  `build/oslone-window --self-test`; update the self-test for new escapes.
 - For TUI flows, PTY-driven tests are useful (keyboard, mouse SGR reports,
   resize, alternate-screen output). Verify both `--tui` and `--color` behavior.
-- `openlauncher --window` needs a working graphical session and GTK libraries.
+- `oslone --window` needs a working graphical session and GTK libraries.
 
 ## Gotchas
 
@@ -109,9 +109,9 @@ build/openlauncher-window --self-test
   keeps ANSI-aware visible-length/truncation helpers in `theme.ts` + `color.ts`.
   Do not reintroduce `cli-color`.
 - `scripts/build.mjs` builds into a temporary sibling file and renames it into
-  place so rebuilding while an OpenLauncher window is open does not fail with
+  place so rebuilding while an Oslone window is open does not fail with
   `ETXTBSY`.
 - Never include runtime/local state (`data/`, `runtimes/`, `prefixes/`, `build/`,
-  `openlauncher`) or unrelated user deletions in commits. Check `git status`
+  `oslone`) or unrelated user deletions in commits. Check `git status`
   before staging and keep commits scoped to the requested change.
 - Do not commit unless the user explicitly asks to commit.

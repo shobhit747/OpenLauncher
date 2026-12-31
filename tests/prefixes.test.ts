@@ -18,7 +18,7 @@ import {
 } from '../src/core/prefixes.js';
 
 function makeRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'openlauncher-prefix-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'oslone-prefix-'));
 }
 
 function writeExe(file: string): void {
@@ -53,7 +53,7 @@ describe('prefix management', () => {
     assert.equal(empty.exists, true);
     assert.equal(empty.initialized, false);
     assert.equal(empty.createdAt !== null, true);
-    assert.equal(fs.existsSync(path.join(empty.dir, '.openlauncher.json')), true);
+    assert.equal(fs.existsSync(path.join(empty.dir, '.oslone.json')), true);
     assert.throws(() => createPrefix(paths, 'shared-prefix'), /already exists/);
 
     // Simulate an initialized prefix (Proton creates a "pfx" directory and files).
@@ -67,7 +67,7 @@ describe('prefix management', () => {
     assert.equal(reset.name, 'shared-prefix');
     assert.equal(reset.removedEntries, 1);
     assert.equal(fs.existsSync(path.join(empty.dir, 'pfx')), false);
-    assert.equal(fs.existsSync(path.join(empty.dir, '.openlauncher.json')), true);
+    assert.equal(fs.existsSync(path.join(empty.dir, '.oslone.json')), true);
     assert.equal(getPrefixInfo(paths, 'shared-prefix', loadLibrary(paths)).initialized, false);
 
     const deleted = deletePrefix(paths, 'shared-prefix');

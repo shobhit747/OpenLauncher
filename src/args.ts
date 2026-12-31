@@ -28,7 +28,7 @@ export function parseArgs(tokens: string[], spec: ArgSpec = {}): ParsedArgs {
   aliases.set('h', 'help');
 
   const parsed: ParsedArgs = { flags: {}, positionals: [], passthrough: [], help: false };
-  const commandHint = spec.command ? `openlauncher ${spec.command} --help` : 'openlauncher --help';
+  const commandHint = spec.command ? `oslone ${spec.command} --help` : 'oslone --help';
 
   const assignValue = (name: string, value: string): void => {
     if (multi.has(name)) {

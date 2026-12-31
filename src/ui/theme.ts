@@ -27,7 +27,7 @@ const ROSE_PALETTE = {
 } as const;
 
 /**
- * OpenLauncher's default palette: a pure black canvas with rose accents,
+ * Oslone's default palette: a pure black canvas with rose accents,
  * warm-neutral greys, and distinct semantic status colours.
  */
 export const DEFAULT_PALETTE = {
@@ -123,7 +123,7 @@ export function setAccentColor(accentColor: string | null): string | null {
   activeAccent = normalized;
   PALETTE = derivePalette(normalized);
   ansi = buildAnsi(PALETTE);
-  if (process.env.OPENLAUNCHER_WINDOW_HOST === '1' && process.stdout.isTTY) {
+  if (process.env.OSLONE_WINDOW_HOST === '1' && process.stdout.isTTY) {
     try {
       process.stdout.write(`\x1b]777;accent=${normalized ?? DEFAULT_ACCENT}\x07`);
     } catch {
@@ -321,7 +321,7 @@ export function hints(items: Hint[]): string {
 }
 
 export function brand(): string {
-  return `${t.mint('◆')} ${t.boldText('OPENLAUNCHER')}`;
+  return `${t.mint('◆')} ${t.boldText('OSLONE')}`;
 }
 
 export function brandRight(version: string): string {
