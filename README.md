@@ -84,9 +84,12 @@ and tested, then uploaded with a SHA-256 checksum:
 - `openlauncher-linux-arm64` and `openlauncher-linux-arm64.sha256`
 
 Run the **Release** workflow manually from the Actions tab to prepare a draft for
-`v<package.json version>` (or a supplied tag), or push a `v*` tag. Re-running the
-workflow for an existing draft replaces its assets with the fresh builds; it will
-not overwrite a release that has already been published.
+`v<package.json version>` (or a supplied tag), or push a `v*` tag. Concise
+release notes are taken from `docs/release-notes/<tag>.md` (for example
+`docs/release-notes/v0.1.0.md`), while the exhaustive change history lives in
+[`CHANGELOG.md`](CHANGELOG.md). Re-running the workflow for an existing draft
+refreshes its notes and replaces its assets with the fresh builds; it will not
+overwrite a release that has already been published.
 
 ## Interactive interface
 
