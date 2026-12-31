@@ -965,6 +965,11 @@ describe('launch wait screen banner', () => {
     noColor: process.env.NO_COLOR,
   };
 
+  beforeEach(() => {
+    process.env.NO_COLOR = '1';
+    configureColor(false);
+  });
+
   afterEach(() => {
     if (savedEnvironment.host === undefined) delete process.env.OPENLAUNCHER_WINDOW_HOST;
     else process.env.OPENLAUNCHER_WINDOW_HOST = savedEnvironment.host;
