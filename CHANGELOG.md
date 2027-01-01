@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that travelled with a moved root while leaving external paths and metadata
   unchanged. Interrupted or malformed migrations keep the old marker and retry
   safely.
+- CI workflow running typechecking and tests on `main` pushes and pull requests.
+
+### Changed
+
+- Refactored the README into a concise project overview with dedicated
+  `docs/usage.md` and `docs/development.md` guides, and added the Oslone
+  banner to the README.
 
 ## [0.1.0] - 2026-12-31
 

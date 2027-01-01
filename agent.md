@@ -59,7 +59,8 @@ build/oslone-window --self-test
 - `scripts/build.mjs` — compiles helper, bundles TS, embeds helper +
   converter assets, creates SEA executable.
 - `tests/*.test.ts` — Node test runner suites for core, CLI, UI, window host.
-- `README.md`, `docs/architecture.md` — user and architecture documentation.
+- `README.md`, `docs/usage.md`, `docs/development.md`, `docs/architecture.md` —
+  project overview, user guide, contributor workflow, and architecture documentation.
 
 ## Product/design constraints
 

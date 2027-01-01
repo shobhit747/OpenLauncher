@@ -3,6 +3,10 @@
 Oslone is a single-folder, standalone launcher for Windows `.exe` games on
 Linux. It uses Proton-GE directly and keeps all state under one root directory.
 
+See the [README](../README.md) for the project overview, [usage.md](usage.md)
+for the user guide, and [development.md](development.md) for local build,
+testing, and release workflows.
+
 ## Layout
 
 ```
@@ -289,4 +293,5 @@ including the helper as the `oslone-window` asset and
 running Node binary to `./oslone`, and injects the blob with `postject`.
 The resulting executable runs on Linux without Node or npm installed; the GTK
 3/Cairo/Pango runtime libraries are still needed when opening the native window,
-and Python 3 with `venv` is needed on first use only for optional artwork.
+and Python 3 with `venv` is needed on first use only for optional artwork. See
+[development.md](development.md) for local commands, CI, and release automation.
