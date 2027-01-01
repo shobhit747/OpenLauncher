@@ -580,8 +580,8 @@ games through **Proton-GE**.
   - `oslone-linux-x86_64` and `oslone-linux-x86_64.sha256`
   - `oslone-linux-arm64` and `oslone-linux-arm64.sha256`
 - Release job downloads both artifact sets, creates a **draft** GitHub Release
-  with `CHANGELOG.md` as the release notes, uploads assets, and prints release
-  details.
+  using notes from `docs/release-notes/<tag>.md`, uploads assets, and prints
+  release details.
 - Re-running the workflow for an existing draft updates its assets and notes;
   the workflow refuses to overwrite an already published release.
 - Release tag validation requiring the `v` prefix followed by a version number.
