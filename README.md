@@ -26,6 +26,8 @@ launches games directly.
 - **Self-contained executable** — `./oslone` embeds Node; no Node.js or npm is
   needed to run the portable binary.
 
+![Oslone native window demo: browsing the main menu](docs/assets/oslone-demo.gif)
+
 ## Quick start
 
 Download the latest published Linux binary and its checksum from

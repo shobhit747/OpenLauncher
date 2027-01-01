@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Refactored the README into a concise project overview with dedicated
   `docs/usage.md` and `docs/development.md` guides, and added the Oslone
-  banner to the README.
+  banner and a short demo recording to the README.
 
 ## [0.1.0] - 2026-12-31
 
