@@ -326,6 +326,7 @@ oslone version
 └── data/
     ├── config.json           gamesDir + defaultProton + optional accent
     ├── library.json          registered games, pins, args, App IDs, stats
+    ├── root.json             last known launcher root for relocation
     ├── cache/                release cache, downloads, window host, artwork
     │   └── artwork/<app_id>/ banner.html + poster.html only
     ├── tools/
@@ -339,6 +340,13 @@ Root resolution: `OSLONE_HOME` if set, otherwise the directory containing the
 portable executable, otherwise the project root when run from source. Set
 `OSLONE_HOME=/path/to/dir` to keep multiple isolated setups (useful for
 testing or separate game collections).
+
+Oslone records the current root in `data/root.json` on startup. If the whole
+folder is moved, the next run detects the previous root and automatically
+rebases stored `gamesDir` and registered game `.exe` paths that were inside it
+to the new root. Games or lookup folders outside the launcher root are left
+unchanged. The marker is updated only after successful rewrites, so an
+interrupted migration retries safely on the next run.
 
 See [docs/architecture.md](docs/architecture.md) for the launch environment,
 installation pipeline, and source map.

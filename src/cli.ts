@@ -24,8 +24,9 @@ import {
   type Game,
   type Library,
 } from './core/library.js';
-import { APP_NAME, APP_VERSION, detectRoot, getPaths, type AppPaths } from './core/paths.js';
+import { APP_NAME, APP_VERSION, type AppPaths } from './core/paths.js';
 import { normalizePrefixName } from './core/prefix-store.js';
+import { resolveAppPaths } from './core/root-migration.js';
 import {
   bindGameToPrefix,
   createPrefix,
@@ -1103,7 +1104,7 @@ async function runLauncherEntry(paths: AppPaths, ui: UiContext): Promise<number>
 
 async function dispatch(argv: string[], ui: UiContext): Promise<number> {
   if (argv.length === 0) {
-    const paths = getPaths(detectRoot());
+    const paths = resolveAppPaths();
     applyConfigAccent(paths);
     return runLauncherEntry(paths, ui);
   }
@@ -1131,7 +1132,7 @@ async function dispatch(argv: string[], ui: UiContext): Promise<number> {
   if (command === 'help') return cmdHelp(tokens);
 
   // Everything below works with the launcher's data root.
-  const paths = getPaths(detectRoot());
+  const paths = resolveAppPaths();
   applyConfigAccent(paths);
 
   if (command === 'play') return cmdPlay(paths, tokens);

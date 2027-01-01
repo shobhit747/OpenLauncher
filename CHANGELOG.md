@@ -5,6 +5,16 @@ All notable changes to Oslone are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Automatic launcher-folder relocation: `data/root.json` records the last known
+  root, and startup rebases stored `gamesDir` and registered game `.exe` paths
+  that travelled with a moved root while leaving external paths and metadata
+  unchanged. Interrupted or malformed migrations keep the old marker and retry
+  safely.
+
 ## [0.1.0] - 2026-12-31
 
 The first public release of **Oslone** — the standalone launcher for Windows

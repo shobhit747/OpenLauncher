@@ -10,6 +10,8 @@ export interface AppPaths {
   dataDir: string;
   configFile: string;
   libraryFile: string;
+  /** Last known launcher root; used to rebase stored paths after a move. */
+  rootStateFile: string;
   cacheDir: string;
   downloadsDir: string;
   releasesCacheFile: string;
@@ -37,6 +39,7 @@ export function getPaths(root: string): AppPaths {
     dataDir,
     configFile: path.join(dataDir, 'config.json'),
     libraryFile: path.join(dataDir, 'library.json'),
+    rootStateFile: path.join(dataDir, 'root.json'),
     cacheDir,
     downloadsDir: path.join(cacheDir, 'downloads'),
     releasesCacheFile: path.join(cacheDir, 'proton-releases.json'),

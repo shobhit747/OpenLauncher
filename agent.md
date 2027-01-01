@@ -34,7 +34,7 @@ build/oslone-window --self-test
 
 - `src/index.ts`, `src/cli.ts` — entry point, argument parsing, command dispatch.
 - `src/core/` — config, library, App IDs/artwork, prefixes/locks, Proton
-  installs, runner, doctor, path helpers, and `color.ts`
+  installs, runner, doctor, path helpers, root relocation migration, and `color.ts`
   (hex/HSV/contrast/ANSI-aware text utilities). `appid.ts` resolves the
   read-only `steam_appid.txt` + saved library ID; `artwork.ts` downloads Steam
   store images to temp files, manages the isolated ascii-magic venv under
@@ -111,6 +111,11 @@ build/oslone-window --self-test
 - `scripts/build.mjs` builds into a temporary sibling file and renames it into
   place so rebuilding while an Oslone window is open does not fail with
   `ETXTBSY`.
+- Root relocation lives in `src/core/root-migration.ts` and runs through
+  `resolveAppPaths()` before commands read config or library. Keep
+  `data/root.json` as the last file written in a migration so interrupted moves
+  stay retryable; only rebase paths that resolve inside the old root, and leave
+  external paths, metadata, and generated files untouched.
 - Never include runtime/local state (`data/`, `runtimes/`, `prefixes/`, `build/`,
   `oslone`) or unrelated user deletions in commits. Check `git status`
   before staging and keep commits scoped to the requested change.

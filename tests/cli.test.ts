@@ -182,6 +182,53 @@ describe('Oslone CLI', () => {
     assert.match(text.stdout, /Games folder/);
   });
 
+  it('rebases stored config and game paths when the launcher root moves', () => {
+    const gamesDir = path.join(root, 'Custom Games');
+    const exe = path.join(gamesDir, 'Portable Demo', 'demo.exe');
+    writeExe(exe);
+    const changed = run(['settings', 'games-dir', gamesDir]);
+    assert.equal(changed.status, 0, changed.text);
+    const added = run(['games', 'add', exe, '--name', 'Portable Demo']);
+    assert.equal(added.status, 0, added.text);
+
+    const before = json<{
+      config: { gamesDir: string };
+      library: { count: number; missing: Array<{ id: string }> };
+    }>(run(['settings', 'show', '--json']));
+    assert.equal(before.config.gamesDir, gamesDir);
+    assert.equal(before.library.count, 1);
+    assert.deepEqual(before.library.missing, []);
+    assert.equal(fs.existsSync(path.join(root, 'data', 'root.json')), true);
+
+    const movedRoot = `${root}-moved`;
+    fs.renameSync(root, movedRoot);
+    root = movedRoot;
+
+    const movedGamesDir = path.join(movedRoot, 'Custom Games');
+    const movedExe = path.join(movedGamesDir, 'Portable Demo', 'demo.exe');
+    const after = json<{
+      root: string;
+      config: { gamesDir: string };
+      library: { count: number; missing: Array<{ id: string }> };
+    }>(run(['settings', 'show', '--json']));
+    assert.equal(after.root, path.resolve(movedRoot));
+    assert.equal(after.config.gamesDir, movedGamesDir);
+    assert.equal(after.library.count, 1);
+    assert.deepEqual(after.library.missing, []);
+
+    const listed = json<{ games: Array<{ id: string; exe: string }> }>(run(['games', 'list', '--json']));
+    assert.equal(listed.games[0]!.id, 'portable-demo');
+    assert.equal(listed.games[0]!.exe, movedExe);
+    assert.equal(fs.existsSync(movedExe), true);
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(path.join(movedRoot, 'data', 'root.json'), 'utf8')) as {
+        version: number;
+        root: string;
+      },
+      { version: 1, root: path.resolve(movedRoot) },
+    );
+  });
+
   it('sets, persists, and resets a custom accent colour', () => {
     const initial = json<{ config: { accentColor: string | null } }>(run(['settings', '--json']));
     assert.equal(initial.config.accentColor, null);

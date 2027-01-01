@@ -17,6 +17,7 @@ Linux. It uses Proton-GE directly and keeps all state under one root directory.
 └── data/
     ├── config.json              games folder, default Proton runtime
     ├── library.json             registered games and their settings
+    ├── root.json                last known launcher root for relocation
     ├── cache/
     │   ├── proton-releases.json GitHub release list cache (10 minute TTL)
     │   ├── downloads/           staged archives during install
@@ -38,6 +39,16 @@ The root is resolved in this order:
 2. the directory containing the portable SEA executable
 3. the project root when running from source with `tsx`
 
+On every startup that resolves a data root, `resolveAppPaths` compares the
+current root with `data/root.json`. If the folder was moved, it rebases absolute
+`data/config.json` → `gamesDir` and `data/library.json` → `games[].exe` paths
+that lived under the old root to the equivalent path under the new root, leaving
+external paths, other fields, and metadata untouched. The library is written
+first, then config, and `root.json` is updated last; invalid or unreadable JSON
+keeps the old marker so the migration retries after the file is fixed.
+Generated files such as `prefixes/*/config_info`, `data/tools/ascii-venv/`, and
+historical launch logs are not rewritten.
+
 ## Source map
 
 - `src/index.ts` — executable entry point, EPIPE handling, interactive handoff.
@@ -45,6 +56,7 @@ The root is resolved in this order:
   `prefix`, `settings`, `doctor`, `help`, `version`).
 - `src/core/` — storage and logic with no UI dependencies:
   - `paths.ts` — root detection and folder layout.
+  - `root-migration.ts` — root marker, relocation detection, and stored-path rebasing.
   - `config.ts` — `data/config.json`, games folder changes.
   - `library.ts` — library entries, `.exe` scan heuristics, add/edit/remove, App ID persistence.
   - `appid.ts` — numeric App ID normalization/validation and read-only `steam_appid.txt` resolution.
